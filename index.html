@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Négoce Viande — Scanner DLC</title>
+    <title>Négoce Viande — Scanner Carton</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
@@ -14,63 +14,69 @@
             <span class="text-3xl">🥩</span>
             <div>
                 <h1 class="text-xl font-bold tracking-tight">Suivi de Stock</h1>
-                <p class="text-xs text-emerald-200">Négoce de viande & traçabilité dlc</p>
+                <p class="text-xs text-emerald-200">Regroupement automatique par carton</p>
             </div>
         </header>
 
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-6">
-            <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">📸 Numérisation du Bon</h2>
+            <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">📸 Numérisation du Carton</h2>
             
             <label class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer bg-gray-50 hover:bg-gray-100 transition">
                 <div class="flex flex-col items-center justify-center pt-5 pb-6">
                     <span class="text-3xl mb-2">📷</span>
-                    <p class="text-sm font-medium text-gray-600">Prendre le BL en photo</p>
-                    <p class="text-xs text-gray-400 mt-1">Analyse OCR automatique</p>
+                    <p class="text-sm font-medium text-gray-600">Prendre l'étiquette en photo</p>
+                    <p class="text-xs text-gray-400 mt-1">Fusion des lots & calcul du poids</p>
                 </div>
                 <input type="file" id="camera-input" accept="image/*" capture="environment" class="hidden" />
             </label>
 
             <div id="ocr-loader" class="hidden mt-3 p-3 bg-blue-50 text-blue-700 text-sm rounded-xl items-center space-x-2">
                 <span class="animate-spin text-lg">⏳</span>
-                <span id="loader-text">Lecture du document par l'appareil...</span>
+                <span id="loader-text">Analyse de l'étiquette...</span>
             </div>
             
             <img id="image-preview" class="hidden w-full h-40 object-cover rounded-xl mt-3 border border-gray-200" />
         </div>
 
         <form id="stock-form" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 space-y-4">
-            <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">📝 Données à intégrer</h2>
+            <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">📝 Données du Carton</h2>
             
             <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">PRODUIT</label>
-                <input type="text" id="produit" required placeholder="Ex: Faux-filet de bœuf" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
+                <label class="block text-xs font-semibold text-gray-600 mb-1">PRODUIT UNIQUE</label>
+                <input type="text" id="produit" required placeholder="Ex: HAMPE PAD S/V" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
             </div>
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-gray-600 mb-1">FOURNISSEUR</label>
-                    <input type="text" id="fournisseur" placeholder="Ex: Bigard" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
+                    <input type="text" id="fournisseur" placeholder="Ex: Origine France" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">N° DE LOT</label>
-                    <input type="text" id="lot" placeholder="Ex: L26180A" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">PREMIER N° DE LOT</label>
+                    <input type="text" id="lot" placeholder="Ex: 32680812" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
                 </div>
             </div>
 
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">DATE LIMITE DE CONSOMMATION (DLC)</label>
-                <input type="date" id="dlc" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm font-medium">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">POIDS TOTAL (KG)</label>
+                    <input type="text" id="poids" placeholder="0.000" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm font-bold text-emerald-800">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">DLC</label>
+                    <input type="date" id="dlc" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm font-medium">
+                </div>
             </div>
 
             <button type="submit" id="submit-btn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-3 rounded-xl shadow-md transition transform active:scale-95 text-sm mt-2">
-                📥 Enregistrer en Stock
+                📥 Enregistrer le Carton en Stock
             </button>
         </form>
     </div>
 
     <script>
-        // ⚠️ REMPLACE CETTE URL PAR TON URL WEB APP GOOGLE APPS SCRIPT
-        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyuWxoVWlSvxBhlwBwbjhoEfsGAsK49HBoiapWYgrwrf_QHSiI4cpfPgEra4KP7eTL43g/exec";
+        // ⚠️ METS TON URL DE WEB APP GOOGLE APPS SCRIPT ICI
+        const WEB_APP_URL = "TON_URL_GOOGLE_APPS_SCRIPT_ICI";
 
         const cameraInput = document.getElementById('camera-input');
         const imagePreview = document.getElementById('image-preview');
@@ -78,97 +84,133 @@
         const loaderText = document.getElementById('loader-text');
         const form = document.getElementById('stock-form');
 
-        // Écouter la capture d'image
         cameraInput.addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (!file) return;
 
-            // Afficher l'aperçu de l'image
             imagePreview.src = URL.createObjectURL(file);
             imagePreview.classList.remove('hidden');
-
-            // Lancer l'OCR Tesseract local
             ocrLoader.classList.remove('hidden');
-            loaderText.innerText = "Reconnaissance des caractères en cours...";
+            loaderText.innerText = "Lecture de l'étiquette...";
 
             try {
-                // Utilisation du moteur OCR local en français
                 const { data: { text } } = await Tesseract.recognize(file, 'fra', {
                     logger: m => {
                         if (m.status === 'recognizing text') {
-                            loaderText.innerText = `Lecture : ${Math.round(m.progress * 100)}%`;
+                            loaderText.innerText = `Analyse : ${Math.round(m.progress * 100)}%`;
                         }
                     }
                 });
 
                 ocrLoader.classList.add('hidden');
-                parseOcrResult(text);
+                analyserEtiquetteCarton(text);
 
             } catch (error) {
                 console.error(error);
-                loaderText.innerText = "⚠️ Échec de la lecture automatique.";
+                loaderText.innerText = "⚠️ Erreur de lecture.";
                 setTimeout(() => ocrLoader.classList.add('hidden'), 3000);
             }
         });
 
-        // Fonction d'analyse de texte traditionnelle (Regex)
-        function parseOcrResult(rawText) {
-            console.log("Texte extrait :", rawText);
-            const textUpper = rawText.toUpperCase();
+        function analyserEtiquetteCarton(rawText) {
+            const lignes = rawText.split('\n');
+            let produitsRegroupes = {};
+            let produitCourant = "";
 
-            // 1. Recherche d'une date (Format DD/MM/YYYY ou DD-MM-YYYY)
-            const dateRegex = /\b(\d{2})[\/\.-](\d{2})[\/\.-](\d{4}|\d{2})\b/;
-            const dateMatch = rawText.match(dateRegex);
-            
-            if (dateMatch) {
-                let day = dateMatch[1];
-                let month = dateMatch[2];
-                let year = dateMatch[3];
-                if (year.length === 2) year = "20" + year; // Convertit 26 en 2026
+            for (let i = 0; i < lignes.length; i++) {
+                let ligne = lignes[i].toUpperCase().trim();
+                
+                // 1. Détection et isolation du produit
+                if (ligne.includes("HAMPE") || ligne.includes("BAVETTE") || ligne.includes("PAD S/V")) {
+                    produitCourant = ligne.split(/\s\d/)[0].trim(); 
+                    
+                    // Extraction du poids sur cette même ligne
+                    const poidsRegex = /(\d+[\.,]\d+)\s*KG/;
+                    const poidsMatch = ligne.match(poidsRegex);
+                    let poidsLigne = poidsMatch ? parseFloat(poidsMatch[1].replace(',', '.')) : 0;
+                    
+                    if (!produitsRegroupes[produitCourant]) {
+                        produitsRegroupes[produitCourant] = {
+                            nom: produitCourant,
+                            poidsTotal: 0,
+                            premierLot: "",
+                            dlc: ""
+                        };
+                    }
+                    produitsRegroupes[produitCourant].poidsTotal += poidsLigne;
+                    continue;
+                }
 
-                // Formater au standard html input : YYYY-MM-DD
-                document.getElementById('dlc').value = `${year}-${month}-${day}`;
+                // 2. Extraction de la DLC et du LOT associés au produit actif
+                if (ligne.includes("A CONSOMMER") || ligne.includes("LOT:")) {
+                    const dateRegex = /(\d{2})[\/\.-](\d{2})[\/\.-](\d{2,4})/;
+                    const dateMatch = ligne.match(dateRegex);
+                    
+                    const lotRegex = /LOT\s*[\:\-]?\s*([A-Z0-9]+)/;
+                    const lotMatch = ligne.match(lotRegex);
+
+                    if (produitCourant && produitsRegroupes[produitCourant]) {
+                        if (!produitsRegroupes[produitCourant].premierLot && lotMatch) {
+                            produitsRegroupes[produitCourant].premierLot = lotMatch[1].trim();
+                        }
+                        if (!produitsRegroupes[produitCourant].dlc && dateMatch) {
+                            let day = dateMatch[1];
+                            let month = dateMatch[2];
+                            let year = dateMatch[3];
+                            if (year.length === 2) year = "20" + year;
+                            produitsRegroupes[produitCourant].dlc = `${year}-${month}-${day}`;
+                        }
+                    }
+                }
             }
 
-            // 2. Recherche rapide du Lot (mot clé LOT suivi de chiffres/lettres)
-            const lotRegex = /LOT[\s\:]*([A-Z0-9\-]+)/;
-            const lotMatch = textUpper.match(lotRegex);
-            if (lotMatch) {
-                document.getElementById('lot').value = lotMatch[1].trim();
+            // 3. AUTO-REMPLISSAGE DIRECT DES CASES DU HTML
+            const listeProduits = Object.keys(produitsRegroupes);
+            if (listeProduits.length > 0) {
+                const premierMatch = produitsRegroupes[listeProduits[0]];
+                
+                // Attribution directe aux éléments de l'interface
+                document.getElementById('produit').value = premierMatch.nom;
+                document.getElementById('lot').value = premierMatch.premierLot;
+                document.getElementById('poids').value = premierMatch.poidsTotal.toFixed(3);
+                document.getElementById('dlc').value = premierMatch.dlc;
+                document.getElementById('fournisseur').value = "Origine France";
+            } else {
+                alert("⚠️ Aucun bloc de viande identifié. Remplissage manuel.");
             }
         }
 
-        // Envoi des données au Google Sheets
+        // Envoi final au Google Sheets
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const submitBtn = document.getElementById('submit-btn');
             submitBtn.disabled = true;
-            submitBtn.innerText = "⏳ Synchronisation Sheets...";
+            submitBtn.innerText = "⏳ Envoi des données...";
 
             const payload = {
                 produit: document.getElementById('produit').value,
                 fournisseur: document.getElementById('fournisseur').value,
                 lot: document.getElementById('lot').value,
-                dlc: document.getElementById('dlc').value
+                dlc: document.getElementById('dlc').value,
+                poids: document.getElementById('poids').value
             };
 
             try {
-                // Envoi des données en POST via Fetch vers la Web App Google
                 await fetch(WEB_APP_URL, {
                     method: 'POST',
-                    mode: 'no-cors', // Évite les blocages de sécurité navigateurs
+                    mode: 'no-cors',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
 
-                alert("🟢 Lot de viande enregistré avec succès !");
+                alert("🟢 Carton enregistré avec succès !");
                 form.reset();
                 imagePreview.classList.add('hidden');
             } catch (error) {
-                alert("🔴 Erreur lors de l'enregistrement : " + error.message);
+                alert("🔴 Erreur réseau : " + error.message);
             } finally {
                 submitBtn.disabled = false;
-                submitBtn.innerText = "📥 Enregistrer en Stock";
+                submitBtn.innerText = "📥 Enregistrer le Carton en Stock";
             }
         });
     </script>
