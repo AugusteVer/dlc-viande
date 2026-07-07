@@ -3,216 +3,533 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Négoce Viande — Scanner Carton</title>
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <title>La Ferme de Chaillouet — Gestion des Stocks</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { height: 6px; width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .toast-animate { animation: slideIn 0.3s ease-out forwards; }
+    </style>
 </head>
-<body class="bg-gray-50 text-gray-900 font-sans antialiased pb-10">
+<body class="bg-stone-100 text-stone-900 font-sans antialiased min-h-screen flex flex-col">
 
-    <div class="max-w-md mx-auto px-4 pt-6">
-        <header class="flex items-center space-x-3 mb-6 bg-emerald-800 text-white p-4 rounded-2xl shadow-sm">
-            <span class="text-3xl">🥩</span>
+    <header class="bg-emerald-900 text-stone-50 shadow-md">
+        <div class="max-w-6xl mx-auto px-4 py-5 flex flex-col md:flex-row justify-between items-center">
             <div>
-                <h1 class="text-xl font-bold tracking-tight">Suivi de Stock</h1>
-                <p class="text-xs text-emerald-200">Regroupement automatique par carton</p>
+                <h1 class="text-2xl font-bold tracking-tight">La Ferme de Chaillouet</h1>
+                <p class="text-sm text-emerald-200 mt-1">Plateforme de gestion opérationnelle</p>
             </div>
-        </header>
-
-        <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-6">
-            <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">📸 Numérisation du Carton</h2>
-            
-            <label class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer bg-gray-50 hover:bg-gray-100 transition">
-                <div class="flex flex-col items-center justify-center pt-5 pb-6">
-                    <span class="text-3xl mb-2">📷</span>
-                    <p class="text-sm font-medium text-gray-600">Prendre l'étiquette en photo</p>
-                    <p class="text-xs text-gray-400 mt-1">Fusion des lots & calcul du poids</p>
-                </div>
-                <input type="file" id="camera-input" accept="image/*" capture="environment" class="hidden" />
-            </label>
-
-            <div id="ocr-loader" class="hidden mt-3 p-3 bg-blue-50 text-blue-700 text-sm rounded-xl items-center space-x-2">
-                <span class="animate-spin text-lg">⏳</span>
-                <span id="loader-text">Analyse de l'étiquette...</span>
-            </div>
-            
-            <img id="image-preview" class="hidden w-full h-40 object-cover rounded-xl mt-3 border border-gray-200" />
+            <nav class="mt-4 md:mt-0 flex space-x-2 bg-emerald-800 p-1 rounded-xl">
+                <button onclick="switchTab('saisie')" id="btn-saisie" class="px-5 py-2 text-sm font-semibold rounded-lg bg-stone-50 text-emerald-900 shadow transition">
+                    📝 Entrée de Stock
+                </button>
+                <button onclick="switchTab('stocks')" id="btn-stocks" class="px-5 py-2 text-sm font-semibold rounded-lg text-emerald-100 hover:bg-emerald-700 transition">
+                    📊 État des Stocks
+                </button>
+            </nav>
         </div>
+    </header>
 
-        <form id="stock-form" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 space-y-4">
-            <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">📝 Données du Carton</h2>
+    <main class="flex-grow max-w-6xl mx-auto w-full px-4 py-8">
+
+        <section id="tab-saisie" class="max-w-2xl mx-auto space-y-6 block">
             
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">PRODUIT UNIQUE</label>
-                <input type="text" id="produit" required placeholder="Ex: HAMPE PAD S/V" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 flex flex-col sm:flex-row justify-between items-center gap-4 border-l-4 border-l-amber-500">
+                <div class="w-full sm:w-2/3">
+                    <h3 class="text-sm font-bold text-stone-800">📦 Session d'Arrivage Active</h3>
+                    <p class="text-xs text-stone-500">Tous les produits saisis ci-dessous seront associés à cet arrivage.</p>
+                </div>
+                <input type="text" id="session-arrivage" class="w-full sm:w-1/3 px-3 py-2 border border-stone-300 rounded-xl text-sm font-semibold text-stone-700 bg-amber-50 focus:ring-2 focus:ring-amber-500 outline-none">
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">FOURNISSEUR</label>
-                    <input type="text" id="fournisseur" placeholder="Ex: Origine France" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 border-t-4 border-t-blue-600">
+                <div class="flex justify-between items-start mb-1">
+                    <h2 class="text-lg font-bold text-stone-800">📷 Étape 1 : Numérisation & Accumulation OCR</h2>
+                    <span id="scan-count" class="bg-blue-100 text-blue-800 text-xs font-bold px-2.5 py-1 rounded-full">0 scan(s)</span>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">PREMIER N° DE LOT</label>
-                    <input type="text" id="lot" placeholder="Ex: 32680812" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm">
+                <p class="text-xs text-stone-500 mb-4">Prenez autant de photos que nécessaire (BL complet, morceaux, étiquettes). Tout le texte va se cumuler ci-dessous.</p>
+                
+                <div class="space-y-3">
+                    <label class="flex flex-col items-center justify-center w-full h-20 border-2 border-dashed border-stone-300 rounded-xl cursor-pointer bg-stone-50 hover:bg-stone-100 transition">
+                        <span class="text-2xl mb-0.5">📷</span>
+                        <p class="text-xs font-semibold text-stone-600">Ajouter une photo (BL ou étiquette)</p>
+                        <input type="file" id="ocr-file-input" accept="image/*" class="hidden" />
+                    </label>
+
+                    <div id="ocr-status" class="hidden text-xs p-3 bg-blue-50 text-blue-800 rounded-xl font-medium animate-pulse">
+                        ⏳ Analyse et extraction du texte en cours...
+                    </div>
+
+                    <div id="ocr-result-zone" class="space-y-2">
+                        <textarea id="ocr-raw-text" rows="4" readonly placeholder="Le texte de vos photos va s'accumuler ici automatiquement..." class="w-full p-3 rounded-xl border border-stone-200 bg-stone-50 font-mono text-xs text-stone-700 custom-scrollbar"></textarea>
+                        
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="copierPromptEtData()" class="col-span-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-xs shadow transition flex justify-center items-center gap-1">
+                                📋 Copier le pack "Prompt + Données"
+                            </button>
+                            <button onclick="reinitialiserCumul()" class="bg-stone-200 hover:bg-stone-300 text-stone-700 font-semibold py-2.5 rounded-xl text-xs transition">
+                                🗑️ Réinitialiser
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">POIDS TOTAL (KG)</label>
-                    <input type="text" id="poids" placeholder="0.000" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm font-bold text-emerald-800">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">DLC</label>
-                    <input type="date" id="dlc" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-gray-50 text-sm font-medium">
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 border-t-4 border-t-emerald-600">
+                <h2 class="text-lg font-bold text-stone-800 mb-1">⚡ Étape 2 : Injecter le résultat de l'IA web</h2>
+                <p class="text-xs text-stone-500 mb-4">Collez directement le bloc de lignes généré par votre ChatGPT/Claude gratuit.</p>
+                
+                <div class="space-y-4">
+                    <textarea id="ia-text-import" rows="4" placeholder="Format attendu de l'IA :&#10;PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format AAAA-MM-JJ)" class="w-full p-4 rounded-xl border border-stone-300 focus:ring-2 focus:ring-emerald-600 outline-none font-mono text-xs bg-stone-50 text-stone-800 custom-scrollbar"></textarea>
+                    
+                    <button onclick="traiterImportTexteIA()" id="import-btn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-xl shadow-md transition text-base flex justify-center items-center">
+                        🚀 Créer l'arrivage dans Supabase
+                    </button>
                 </div>
             </div>
 
-            <button type="submit" id="submit-btn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-3 rounded-xl shadow-md transition transform active:scale-95 text-sm mt-2">
-                📥 Enregistrer le Carton en Stock
-            </button>
-        </form>
-    </div>
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8">
+                <h2 class="text-sm font-bold text-stone-400 uppercase tracking-wider mb-4">Saisie Manuelle de Secours</h2>
+                <form id="stock-form" class="space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="md:col-span-2">
+                            <input type="text" id="produit" required placeholder="Produit (ex: Faux-filet)" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm">
+                        </div>
+                        <div>
+                            <input type="text" id="fournisseur" required placeholder="Fournisseur (ex: Marcy)" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm">
+                        </div>
+                        <div>
+                            <input type="text" id="lot" required placeholder="N° de Lot" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm uppercase">
+                        </div>
+                        <div>
+                            <input type="number" step="0.001" id="poids" required placeholder="Poids total (KG)" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm font-bold text-emerald-800">
+                        </div>
+                        <div>
+                            <input type="date" id="dlc" required class="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm">
+                        </div>
+                    </div>
+                    <button type="submit" id="submit-btn" class="w-full bg-stone-200 hover:bg-stone-300 text-stone-700 font-bold py-2.5 rounded-xl text-sm transition">
+                        Enregistrer la ligne seule
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <section id="tab-stocks" class="hidden">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 flex items-center space-x-4">
+                    <div class="p-3 bg-emerald-100 text-emerald-700 rounded-xl text-2xl">⚖️</div>
+                    <div>
+                        <p class="text-sm font-semibold text-stone-500">Poids Total en Stock</p>
+                        <p class="text-2xl font-bold text-stone-800" id="kpi-poids">0.000 kg</p>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 flex items-center space-x-4">
+                    <div class="p-3 bg-blue-100 text-blue-700 rounded-xl text-2xl">📦</div>
+                    <div>
+                        <p class="text-sm font-semibold text-stone-500">Total Morceaux/Cartons</p>
+                        <p class="text-2xl font-bold text-stone-800" id="kpi-colis">0</p>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 flex items-center space-x-4">
+                    <div class="p-3 bg-red-100 text-red-700 rounded-xl text-2xl">🚨</div>
+                    <div>
+                        <p class="text-sm font-semibold text-stone-500">Alertes DLC</p>
+                        <p class="text-2xl font-bold text-red-600" id="kpi-alertes">0</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 overflow-hidden flex flex-col h-[65vh]">
+                <div class="p-4 md:p-5 border-b border-stone-200 bg-stone-50 flex flex-col md:flex-row justify-between items-center gap-3">
+                    <div class="relative w-full md:w-1/2">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-stone-400">🔍</span>
+                        <input type="text" id="search-input" onkeyup="filtrerTableau()" placeholder="Rechercher produit, lot, arrivage (ex: ARRIVAGE)..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-stone-300 focus:ring-2 focus:ring-emerald-600 outline-none text-sm">
+                    </div>
+                    <button onclick="chargerStocks()" class="w-full md:w-auto text-sm bg-white border border-stone-300 hover:bg-stone-100 text-stone-700 py-2.5 px-5 rounded-xl shadow-sm transition font-semibold flex items-center justify-center">
+                        🔄 Rafraîchir
+                    </button>
+                </div>
+                
+                <div class="flex-grow overflow-auto custom-scrollbar p-0">
+                    <div id="loader-stocks" class="flex justify-center items-center h-40 text-stone-500 font-medium">
+                        <span class="animate-spin text-2xl mr-3">⏳</span> Chargement des stocks...
+                    </div>
+                    
+                    <table id="stocks-table" class="w-full text-left border-collapse hidden whitespace-nowrap">
+                        <thead class="bg-stone-100 sticky top-0 shadow-sm z-10">
+                            <tr>
+                                <th class="p-4 text-xs font-bold text-stone-500 uppercase tracking-wider">Arrivage</th>
+                                <th class="p-4 text-xs font-bold text-stone-500 uppercase tracking-wider">Produit</th>
+                                <th class="p-4 text-xs font-bold text-stone-500 uppercase tracking-wider">Poids</th>
+                                <th class="p-4 text-xs font-bold text-stone-500 uppercase tracking-wider">Fournisseur</th>
+                                <th class="p-4 text-xs font-bold text-stone-500 uppercase tracking-wider">Lot</th>
+                                <th class="p-4 text-xs font-bold text-stone-500 uppercase tracking-wider">DLC</th>
+                                <th class="p-4 text-xs font-bold text-stone-500 uppercase tracking-wider">Statut</th>
+                                <th class="p-4 text-xs font-bold text-stone-500 uppercase tracking-wider text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stocks-body" class="divide-y divide-stone-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-3 pointer-events-none"></div>
 
     <script>
-        // ⚠️ METS TON URL DE WEB APP GOOGLE APPS SCRIPT ICI
-        const WEB_APP_URL = "TON_URL_GOOGLE_APPS_SCRIPT_ICI";
+        const SUPABASE_URL = "https://nibvxetkogaptlnnisgo.supabase.co"; 
+        const SUPABASE_ANON_KEY = "sb_publishable_2wOFZJQ02KCK_y49OPahFg__oWCXOB5";
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-        const cameraInput = document.getElementById('camera-input');
-        const imagePreview = document.getElementById('image-preview');
-        const ocrLoader = document.getElementById('ocr-loader');
-        const loaderText = document.getElementById('loader-text');
-        const form = document.getElementById('stock-form');
+        let donneesGlobales = [];
+        let nombreDeScans = 0;
 
-        cameraInput.addEventListener('change', async (e) => {
+        // Génération automatique du nom de l'arrivage du jour à l'ouverture
+        window.addEventListener('DOMContentLoaded', () => {
+            const dateObj = new Date();
+            const j = String(dateObj.getDate()).padStart(2, '0');
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const a = dateObj.getFullYear();
+            document.getElementById('session-arrivage').value = `ARRIVAGE-${j}/${m}/${a}`;
+        });
+
+        // --- CUMUL OCR LOCAL ILLIMITÉ ---
+        document.getElementById('ocr-file-input').addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (!file) return;
 
-            imagePreview.src = URL.createObjectURL(file);
-            imagePreview.classList.remove('hidden');
-            ocrLoader.classList.remove('hidden');
-            loaderText.innerText = "Lecture de l'étiquette...";
+            const statusZone = document.getElementById('ocr-status');
+            const textareaRaw = document.getElementById('ocr-raw-text');
+            const counterBadge = document.getElementById('scan-count');
+            statusZone.classList.remove('hidden');
 
             try {
-                const { data: { text } } = await Tesseract.recognize(file, 'fra', {
-                    logger: m => {
-                        if (m.status === 'recognizing text') {
-                            loaderText.innerText = `Analyse : ${Math.round(m.progress * 100)}%`;
-                        }
-                    }
-                });
-
-                ocrLoader.classList.add('hidden');
-                analyserEtiquetteCarton(text);
-
-            } catch (error) {
-                console.error(error);
-                loaderText.innerText = "⚠️ Erreur de lecture.";
-                setTimeout(() => ocrLoader.classList.add('hidden'), 3000);
+                const result = await Tesseract.recognize(file, 'fra');
+                textareaRaw.value += `\n--- SCAN N°${nombreDeScans + 1} ---\n` + result.data.text + `\n`;
+                nombreDeScans++;
+                counterBadge.innerText = `${nombreDeScans} scan(s)`;
+                statusZone.classList.add('hidden');
+                showToast(`Texte du scan #${nombreDeScans} accumulé !`);
+            } catch (err) {
+                console.error(err);
+                statusZone.classList.add('hidden');
+                showToast("Erreur lors de la lecture de cette photo.", "error");
             }
+            e.target.value = '';
         });
 
-        function analyserEtiquetteCarton(rawText) {
-            const lignes = rawText.split('\n');
-            let produitsRegroupes = {};
-            let produitCourant = "";
-
-            for (let i = 0; i < lignes.length; i++) {
-                let ligne = lignes[i].toUpperCase().trim();
-                
-                // 1. Détection et isolation du produit
-                if (ligne.includes("HAMPE") || ligne.includes("BAVETTE") || ligne.includes("PAD S/V")) {
-                    produitCourant = ligne.split(/\s\d/)[0].trim(); 
-                    
-                    // Extraction du poids sur cette même ligne
-                    const poidsRegex = /(\d+[\.,]\d+)\s*KG/;
-                    const poidsMatch = ligne.match(poidsRegex);
-                    let poidsLigne = poidsMatch ? parseFloat(poidsMatch[1].replace(',', '.')) : 0;
-                    
-                    if (!produitsRegroupes[produitCourant]) {
-                        produitsRegroupes[produitCourant] = {
-                            nom: produitCourant,
-                            poidsTotal: 0,
-                            premierLot: "",
-                            dlc: ""
-                        };
-                    }
-                    produitsRegroupes[produitCourant].poidsTotal += poidsLigne;
-                    continue;
-                }
-
-                // 2. Extraction de la DLC et du LOT associés au produit actif
-                if (ligne.includes("A CONSOMMER") || ligne.includes("LOT:")) {
-                    const dateRegex = /(\d{2})[\/\.-](\d{2})[\/\.-](\d{2,4})/;
-                    const dateMatch = ligne.match(dateRegex);
-                    
-                    const lotRegex = /LOT\s*[\:\-]?\s*([A-Z0-9]+)/;
-                    const lotMatch = ligne.match(lotRegex);
-
-                    if (produitCourant && produitsRegroupes[produitCourant]) {
-                        if (!produitsRegroupes[produitCourant].premierLot && lotMatch) {
-                            produitsRegroupes[produitCourant].premierLot = lotMatch[1].trim();
-                        }
-                        if (!produitsRegroupes[produitCourant].dlc && dateMatch) {
-                            let day = dateMatch[1];
-                            let month = dateMatch[2];
-                            let year = dateMatch[3];
-                            if (year.length === 2) year = "20" + year;
-                            produitsRegroupes[produitCourant].dlc = `${year}-${month}-${day}`;
-                        }
-                    }
-                }
-            }
-
-            // 3. AUTO-REMPLISSAGE DIRECT DES CASES DU HTML
-            const listeProduits = Object.keys(produitsRegroupes);
-            if (listeProduits.length > 0) {
-                const premierMatch = produitsRegroupes[listeProduits[0]];
-                
-                // Attribution directe aux éléments de l'interface
-                document.getElementById('produit').value = premierMatch.nom;
-                document.getElementById('lot').value = premierMatch.premierLot;
-                document.getElementById('poids').value = premierMatch.poidsTotal.toFixed(3);
-                document.getElementById('dlc').value = premierMatch.dlc;
-                document.getElementById('fournisseur').value = "Origine France";
-            } else {
-                alert("⚠️ Aucun bloc de viande identifié. Remplissage manuel.");
+        function reinitialiserCumul() {
+            if(confirm("Voulez-vous vider la mémoire de texte cumulée ?")) {
+                document.getElementById('ocr-raw-text').value = "";
+                nombreDeScans = 0;
+                document.getElementById('scan-count').innerText = "0 scan(s)";
+                showToast("Mémoire OCR réinitialisée.", "info");
             }
         }
 
-        // Envoi final au Google Sheets
-        form.addEventListener('submit', async (e) => {
+        function copierPromptEtData() {
+            const dataTexte = document.getElementById('ocr-raw-text').value.trim();
+            if (!dataTexte) return showToast("Aucune donnée OCR à copier.", "error");
+
+            const promptComplet = `Agis en tant qu'assistant logistique pour La Ferme de Chaillouet. Analyse le pack de données texte brutes extrait de plusieurs scans.
+Nettoie les erreurs, associe les produits à leurs lots/poids/DLC respectifs. Ignore les valeurs de TVA ou adresses.
+
+Renvoie UNIQUEMENT les lignes au format strict suivant (séparées par |), sans phrases autour, sans balise markdown :
+PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)
+
+Voici les données brutes :
+${dataTexte}`;
+
+            navigator.clipboard.writeText(promptComplet);
+            showToast("🚀 Pack 'Prompt + Données' copié ! Collez-le dans votre IA web.");
+        }
+
+        // NAVIGATION
+        function switchTab(tabId) {
+            document.getElementById('tab-saisie').classList.add('hidden');
+            document.getElementById('tab-stocks').classList.add('hidden');
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            if (tabId === 'stocks') chargerStocks();
+        }
+
+        function showToast(message, type = "success") {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgColor = type === "success" ? "bg-emerald-600" : type === "error" ? "bg-red-600" : "bg-stone-800";
+            const icon = type === "success" ? "✅" : type === "error" ? "⚠️" : "ℹ️";
+            toast.className = `${bgColor} text-white px-6 py-3 rounded-xl shadow-lg flex items-center space-x-3 toast-animate font-medium text-sm`;
+            toast.innerHTML = `<span>${icon}</span> <span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                toast.style.transition = 'all 0.3s ease-in';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function calculerStatut(dlcValue) {
+            if (!dlcValue) return "🟢 OK";
+            const dlcDate = new Date(dlcValue);
+            const today = new Date();
+            today.setHours(0,0,0,0);
+            const diffTime = dlcDate - today;
+            const jours = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            if (jours < 0) return "🔴 Périmé";
+            if (jours <= 3) return "🔴 CRITIQUE";
+            if (jours <= 7) return "🟡 Alerte";
+            return "🟢 OK";
+        }
+
+        // SAISIE TRADITIONNELLE INDIVIDUELLE
+        document.getElementById('stock-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const submitBtn = document.getElementById('submit-btn');
             submitBtn.disabled = true;
-            submitBtn.innerText = "⏳ Envoi des données...";
 
-            const payload = {
-                produit: document.getElementById('produit').value,
-                fournisseur: document.getElementById('fournisseur').value,
-                lot: document.getElementById('lot').value,
-                dlc: document.getElementById('dlc').value,
-                poids: document.getElementById('poids').value
-            };
+            const dlcValue = document.getElementById('dlc').value;
+            const arrivageLabel = document.getElementById('session-arrivage').value.trim() || "SANS ARRIVAGE";
 
             try {
-                await fetch(WEB_APP_URL, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
+                const { error } = await supabaseClient
+                    .from('stocks')
+                    .insert([{ 
+                        produit: document.getElementById('produit').value, 
+                        fournisseur: document.getElementById('fournisseur').value, 
+                        lot: document.getElementById('lot').value.toUpperCase(), 
+                        poids: parseFloat(document.getElementById('poids').value), 
+                        dlc: dlcValue,
+                        status: calculerStatut(dlcValue),
+                        arrivage: arrivageLabel
+                    }]);
 
-                alert("🟢 Carton enregistré avec succès !");
-                form.reset();
-                imagePreview.classList.add('hidden');
+                if (error) throw error;
+                showToast("Morceau enregistré !");
+                document.getElementById('stock-form').reset();
             } catch (error) {
-                alert("🔴 Erreur réseau : " + error.message);
+                showToast(error.message, "error");
             } finally {
                 submitBtn.disabled = false;
-                submitBtn.innerText = "📥 Enregistrer le Carton en Stock";
             }
         });
+
+        // INJECTION DU TEXTE DE L'IA WEB
+        async function traiterImportTexteIA() {
+            const textarea = document.getElementById('ia-text-import');
+            const importBtn = document.getElementById('import-btn');
+            const texteBrut = textarea.value.trim();
+            const arrivageLabel = document.getElementById('session-arrivage').value.trim() || "SANS ARRIVAGE";
+
+            if (!texteBrut) return showToast("Veuillez coller la réponse de l'IA.", "error");
+
+            importBtn.disabled = true;
+            importBtn.innerHTML = "⏳ Injection dans Supabase...";
+
+            const lignes = texteBrut.split('\n');
+            let listeMorceaux = [];
+
+            lignes.forEach(ligne => {
+                const segments = ligne.split('|').map(s => s.trim());
+                if (segments.length >= 4) {
+                    const produit = segments[0];
+                    const poids = parseFloat(segments[1].replace(',', '.')) || 0;
+                    const fournisseur = segments[2];
+                    const lot = segments[3].toUpperCase();
+                    const dlc = segments[4] || "";
+
+                    if (produit && poids > 0) {
+                        listeMorceaux.push({
+                            produit: produit,
+                            poids: poids,
+                            fournisseur: fournisseur,
+                            lot: lot,
+                            dlc: dlc,
+                            status: calculerStatut(dlc),
+                            arrivage: arrivageLabel
+                        });
+                    }
+                }
+            });
+
+            if (listeMorceaux.length === 0) {
+                showToast("Format invalide.", "error");
+                importBtn.disabled = false;
+                importBtn.innerHTML = "🚀 Créer l'arrivage dans Supabase";
+                return;
+            }
+
+            try {
+                const { error } = await supabaseClient.from('stocks').insert(listeMorceaux);
+                if (error) throw error;
+                showToast(`🟢 Arrivage "${arrivageLabel}" créé avec ${listeMorceaux.length} morceaux !`);
+                textarea.value = "";
+            } catch (error) {
+                showToast(error.message, "error");
+            } finally {
+                importBtn.disabled = false;
+                importBtn.innerHTML = "🚀 Créer l'arrivage dans Supabase";
+            }
+        }
+
+        // LECTURE DU STOCK COMPLETE
+        async function chargerStocks() {
+            const loader = document.getElementById('loader-stocks');
+            const table = document.getElementById('stocks-table');
+            loader.classList.remove('hidden');
+            table.classList.add('hidden');
+
+            try {
+                const { data, error } = await supabaseClient
+                    .from('stocks')
+                    .select('*')
+                    .order('date_scan', { ascending: false });
+
+                if (error) throw error;
+                donneesGlobales = data || [];
+                afficherTableau(donneesGlobales);
+                mettreAJourKPIs(donneesGlobales);
+                loader.classList.add('hidden');
+                table.classList.remove('hidden');
+            } catch (error) {
+                loader.innerHTML = "⚠️ Erreur : " + error.message;
+            }
+        }
+
+        function afficherTableau(data) {
+            const tbody = document.getElementById('stocks-body');
+            tbody.innerHTML = '';
+            if (data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-stone-500">Aucun produit trouvé.</td></tr>`;
+                return;
+            }
+            data.forEach(item => {
+                let statut = item.status || "🟢 OK";
+                let badgeClass = "bg-stone-100 text-stone-800";
+                if (statut.includes("OK")) badgeClass = "bg-emerald-100 text-emerald-800";
+                if (statut.includes("CRITIQUE") || statut.includes("Périmé")) badgeClass = "bg-red-100 text-red-800 font-bold";
+                if (statut.includes("Alerte")) badgeClass = "bg-amber-100 text-amber-800";
+
+                const tr = document.createElement('tr');
+                tr.id = `row-${item.id}`;
+                tr.className = "hover:bg-stone-50 transition";
+                tr.innerHTML = `
+                    <td class="p-4 text-sm text-stone-500 font-medium cell-arrivage">${item.arrivage || 'N/A'}</td>
+                    <td class="p-4 text-sm font-semibold text-stone-800 cell-produit">${item.produit}</td>
+                    <td class="p-4 text-sm font-bold text-emerald-700 cell-poids" data-value="${item.poids}">${parseFloat(item.poids).toFixed(3)} kg</td>
+                    <td class="p-4 text-sm text-stone-600 cell-fournisseur">${item.fournisseur}</td>
+                    <td class="p-4 text-sm text-stone-600 font-mono text-xs cell-lot">${item.lot}</td>
+                    <td class="p-4 text-sm font-medium text-stone-700 cell-dlc" data-date="${item.dlc}">${item.dlc ? item.dlc.split('-').reverse().join('/') : 'N/A'}</td>
+                    <td class="p-4 text-sm"><span class="px-3 py-1 rounded-full text-xs border ${badgeClass}">${statut}</span></td>
+                    <td class="p-4 text-sm text-center space-x-2">
+                        <button onclick="activerEdition('${item.id}')" class="btn-edit text-stone-500 hover:text-blue-600 transition p-1 bg-white rounded shadow-sm border border-stone-200" title="Modifier">✏️</button>
+                        <button onclick="supprimerLigne('${item.id}')" class="btn-delete text-stone-400 hover:text-red-600 transition p-1 bg-white rounded shadow-sm border border-stone-200" title="Supprimer">🗑️</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // NOUVEAU : ENTRER EN MODE ÉDITION SUR UNE LIGNE
+        function activerEdition(id) {
+            const row = document.getElementById(`row-${id}`);
+            
+            const cellArrivage = row.querySelector('.cell-arrivage');
+            const cellProduit = row.querySelector('.cell-produit');
+            const cellPoids = row.querySelector('.cell-poids');
+            const cellFournisseur = row.querySelector('.cell-fournisseur');
+            const cellLot = row.querySelector('.cell-lot');
+            const cellDlc = row.querySelector('.cell-dlc');
+
+            // Remplacement des cellules par des champs input text/number/date
+            cellArrivage.innerHTML = `<input type="text" class="w-24 px-1.5 py-1 border rounded text-xs" value="${cellArrivage.innerText}">`;
+            cellProduit.innerHTML = `<input type="text" class="w-full px-1.5 py-1 border rounded text-xs font-semibold" value="${cellProduit.innerText}">`;
+            cellPoids.innerHTML = `<input type="number" step="0.001" class="w-16 px-1.5 py-1 border rounded text-xs font-bold" value="${cellPoids.getAttribute('data-value')}">`;
+            cellFournisseur.innerHTML = `<input type="text" class="w-24 px-1.5 py-1 border rounded text-xs" value="${cellFournisseur.innerText}">`;
+            cellLot.innerHTML = `<input type="text" class="w-24 px-1.5 py-1 border rounded text-xs font-mono" value="${cellLot.innerText}">`;
+            cellDlc.innerHTML = `<input type="date" class="px-1.5 py-1 border rounded text-xs" value="${cellDlc.getAttribute('data-date')}">`;
+
+            // Changement du bouton modifier par un bouton sauvegarder 💾
+            const btnEdit = row.querySelector('.btn-edit');
+            btnEdit.innerHTML = "💾";
+            btnEdit.setAttribute("onclick", `sauvegarderEdition('${id}')`);
+            btnEdit.className = "btn-edit text-emerald-600 hover:text-emerald-800 transition p-1 bg-emerald-50 rounded shadow-sm border border-emerald-200";
+        }
+
+        // NOUVEAU : SAUVEGARDER LA MODIFICATION DANS SUPABASE
+        async function sauvegarderEdition(id) {
+            const row = document.getElementById(`row-${id}`);
+            
+            const nouvelArrivage = row.querySelector('.cell-arrivage input').value.trim();
+            const nouveauProduit = row.querySelector('.cell-produit input').value.trim();
+            const nouveauPoids = parseFloat(row.querySelector('.cell-poids input').value) || 0;
+            const nouveauFournisseur = row.querySelector('.cell-fournisseur input').value.trim();
+            const nouveauLot = row.querySelector('.cell-lot input').value.trim().toUpperCase();
+            const nouvelleDlc = row.querySelector('.cell-dlc input').value;
+
+            try {
+                const { error } = await supabaseClient
+                    .from('stocks')
+                    .update({
+                        arrivage: nouvelArrivage,
+                        produit: nouveauProduit,
+                        poids: nouveauPoids,
+                        fournisseur: nouveauFournisseur,
+                        lot: nouveauLot,
+                        dlc: nouvelleDlc,
+                        status: calculerStatut(nouvelleDlc)
+                    })
+                    .eq('id', id);
+
+                if (error) throw error;
+                
+                showToast("Modification enregistrée !");
+                chargerStocks(); // Recharge le tableau propre
+            } catch (error) {
+                showToast("Erreur : " + error.message, "error");
+            }
+        }
+
+        function mettreAJourKPIs(data) {
+            let totalPoids = 0, alertes = 0;
+            data.forEach(item => {
+                totalPoids += parseFloat(item.poids) || 0;
+                if(item.status && (item.status.includes("CRITIQUE") || item.status.includes("Périmé"))) alertes++;
+            });
+            document.getElementById('kpi-poids').innerText = `${totalPoids.toFixed(3)} kg`;
+            document.getElementById('kpi-colis').innerText = data.length;
+            document.getElementById('kpi-alertes').innerText = alertes;
+        }
+
+        function filtrerTableau() {
+            const query = document.getElementById('search-input').value.toLowerCase();
+            const resultats = donneesGlobales.filter(item => 
+                (item.produit && item.produit.toLowerCase().includes(query)) ||
+                (item.fournisseur && item.fournisseur.toLowerCase().includes(query)) ||
+                (item.lot && item.lot.toLowerCase().includes(query)) ||
+                (item.arrivage && item.arrivage.toLowerCase().includes(query))
+            );
+            afficherTableau(resultats);
+        }
+
+        async function supprimerLigne(id) {
+            if (!confirm("Voulez-vous vraiment supprimer ce carton du stock ?")) return;
+            try {
+                const { error } = await supabaseClient.from('stocks').delete().eq('id', id);
+                if (error) throw error;
+                showToast("Carton supprimé.");
+                chargerStocks();
+            } catch (error) {
+                showToast(error.message, "error");
+            }
+        }
     </script>
 </body>
 </html>
