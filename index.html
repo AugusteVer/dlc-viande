@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>La Ferme de Chaillouet — Gestion des Stocks</title>
+    <title>Terravia — Gestion des Stocks & BL</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -15,14 +15,14 @@
         @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
         .toast-animate { animation: slideIn 0.3s ease-out forwards; }
 
-        /* ZONE IMPRESSION */
+        /* ZONE IMPRESSION : Optimise la mise en page du BL Terravia à l'impression */
         @media print {
             body { background: white; color: black; }
-            header, nav, #tab-saisie, #tab-stocks, #tab-config, #zone-outils-facture, #toast-container, button, #modal-confirmation, #screen-login { display: none !important; }
-            #tab-facture { display: block !important; width: 100%; position: absolute; top: 0; left: 0; }
-            .no-print { display: none !important; }
+            header, nav, #tab-saisie, #tab-stocks, #tab-config, #zone-outils-facture, #toast-container, button, #modal-confirmation, #screen-auth, .no-print, [title="Supprimer"], [title="Modifier"], [title="Congeler"], [title="Découper"] { display: none !important; }
+            #tab-facture { display: block !important; width: 100%; position: absolute; top: 0; left: 0; margin: 0; padding: 0; }
             .print-clean { border: none !important; box-shadow: none !important; padding: 0 !important; }
             
+            /* Rend les inputs transparents mais lisibles pour l'impression propre */
             input, select {
                 border: none !important;
                 background: transparent !important;
@@ -31,6 +31,7 @@
                 pointer-events: none !important;
                 padding: 0 !important;
                 width: auto !important;
+                font-weight: bold !important;
             }
             .max-label { display: none !important; }
         }
@@ -38,38 +39,38 @@
 </head>
 <body class="bg-stone-100 text-stone-900 font-sans antialiased min-h-screen flex flex-col">
 
-    <!-- ÉCRAN DE VERROUILLAGE (Masqué si connecté) -->
-    <div id="screen-auth" class="fixed inset-0 bg-emerald-950 z-50 flex items-center justify-center p-4">
+    <!-- ÉCRAN DE VERROUILLAGE D'ACCÈS / CONFIGURATION -->
+    <div id="screen-auth" class="fixed inset-0 bg-emerald-950 z-50 flex items-center justify-center p-4 no-print">
         <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl border border-stone-200 text-center space-y-6">
             <div>
                 <span class="text-4xl">🥩</span>
-                <h1 class="text-2xl font-bold text-stone-800 mt-2">La Ferme de Chaillouet</h1>
-                <p class="text-xs text-stone-500 mt-1">Accès restreint au personnel autorisé</p>
+                <h1 class="text-2xl font-bold text-stone-800 mt-2">Terravia</h1>
+                <p class="text-xs text-stone-500 mt-1">Accès restreint aux stocks et bons de livraisons</p>
             </div>
             
             <!-- Formulaire de saisie du PIN -->
             <div id="auth-form-container" class="space-y-4">
                 <div>
                     <label class="block text-xs font-bold text-stone-500 uppercase mb-2 tracking-wider">Entrez votre code PIN secret :</label>
-                    <input type="password" id="login-pin-input" pattern="[0-9]*" inputmode="numeric" placeholder="••••" class="w-full text-center text-2xl tracking-widest px-4 py-3 rounded-2xl border border-stone-300 outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50">
+                    <input type="password" id="login-pin-input" pattern="[0-9]*" inputmode="numeric" placeholder="Code par défaut : 1234" class="w-full text-center text-3xl tracking-widest px-4 py-3 rounded-2xl border border-stone-300 outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50">
                 </div>
                 <button onclick="validerAuthentification()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-2xl shadow-lg transition">
                     🔓 Déverrouiller l'accès
                 </button>
             </div>
 
-            <!-- Formulaire d'initialisation (s'affiche uniquement au premier lancement) -->
+            <!-- Formulaire d'initialisation manuelle (S'affiche si aucune config n'existe) -->
             <div id="setup-form-container" class="hidden text-left space-y-4">
                 <div class="p-3 bg-blue-50 text-blue-800 rounded-xl text-xs font-medium">
-                    👋 Bienvenue ! Configurez vos accès initiaux. Rien ne sera stocké sur GitHub.
+                    ⚙️ Paramètres de sécurité de base. Vos configurations resteront stockées de manière sécurisée uniquement dans ce navigateur. Rien ne sera envoyé sur GitHub.
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-stone-600 mb-1">1. Définir un Code PIN d'accès :</label>
                     <input type="password" id="setup-pin" placeholder="Ex: 1234" class="w-full px-3 py-2 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-stone-600 mb-1">2. URL Supabase :</label>
-                    <input type="text" id="setup-sb-url" placeholder="https://...supabase.co" class="w-full px-3 py-2 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-600">
+                    <label class="block text-xs font-bold text-stone-600 mb-1">2. URL de votre Supabase :</label>
+                    <input type="text" id="setup-sb-url" placeholder="https://your-project.supabase.co" class="w-full px-3 py-2 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-stone-600 mb-1">3. Clé API Anon Supabase :</label>
@@ -79,15 +80,19 @@
                     💾 Sauvegarder et Initialiser
                 </button>
             </div>
+            
+            <div class="pt-2">
+                <button onclick="afficherFormulaireSetup()" class="text-xs text-stone-400 hover:text-emerald-800 transition underline">Configurer les identifiants de base de données</button>
+            </div>
         </div>
     </div>
 
-    <!-- HEADER (Visible uniquement si déverrouillé) -->
+    <!-- HEADER APP -->
     <header class="bg-emerald-900 text-stone-50 shadow-md no-print hidden" id="app-header">
         <div class="max-w-6xl mx-auto px-4 py-5 flex flex-col md:flex-row justify-between items-center">
             <div>
-                <h1 class="text-2xl font-bold tracking-tight">La Ferme de Chaillouet</h1>
-                <p class="text-sm text-emerald-200 mt-1">Plateforme de gestion opérationnelle sécurisée</p>
+                <h1 class="text-2xl font-bold tracking-tight">Terravia</h1>
+                <p class="text-sm text-emerald-200 mt-1">Plateforme de Gestion des Stocks & Bons de Livraisons</p>
             </div>
             <nav class="mt-4 md:mt-0 flex flex-wrap gap-1 bg-emerald-800 p-1 rounded-xl">
                 <button onclick="switchTab('saisie')" id="btn-saisie" class="px-4 py-2 text-xs md:text-sm font-semibold rounded-lg bg-stone-50 text-emerald-900 shadow transition">
@@ -102,38 +107,36 @@
                 <button onclick="switchTab('config')" id="btn-config" class="px-4 py-2 text-xs md:text-sm font-semibold rounded-lg text-emerald-100 hover:bg-emerald-700 transition">
                     ⚙️ Paramètres
                 </button>
-                <button onclick="verrouillerApplication()" class="px-3 py-2 text-xs md:text-sm font-semibold rounded-lg text-red-200 hover:bg-emerald-700/50 transition" title="Verrouiller">
+                <button onclick="verrouillerApplication()" class="px-3 py-2 text-xs md:text-sm font-semibold rounded-lg text-red-200 hover:bg-emerald-700/50 transition">
                     🔒 Quitter
                 </button>
             </nav>
         </div>
     </header>
 
-    <!-- CONTENU PRINCIPAL (Masqué si verrouillé) -->
+    <!-- CONTENU PRINCIPAL -->
     <main class="flex-grow max-w-6xl mx-auto w-full px-4 py-8 hidden" id="app-main">
 
-        <!-- ONGLET 1 : SAISIE -->
+        <!-- ONGLET 1 : SAISIE D'ARRIVAGE & AUTOMATISATION -->
         <section id="tab-saisie" class="max-w-2xl mx-auto space-y-6 block">
+            
             <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 flex flex-col sm:flex-row justify-between items-center gap-4 border-l-4 border-l-amber-500">
                 <div class="w-full sm:w-2/3">
                     <h3 class="text-sm font-bold text-stone-800">📦 Session d'Arrivage Active</h3>
-                    <p class="text-xs text-stone-500">Lié automatiquement aux entrées.</p>
+                    <p class="text-xs text-stone-500">Affecte automatiquement cet identifiant de lot/arrivage.</p>
                 </div>
                 <input type="text" id="session-arrivage" class="w-full sm:w-1/3 px-3 py-2 border border-stone-300 rounded-xl text-sm font-semibold text-stone-700 bg-amber-50 outline-none">
             </div>
 
-            <!-- ANALYSE ANALYTIQUE TEXTE PAR OPENAI (GPT-4O-MINI) -->
-            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 border-t-4 border-t-emerald-600">
+            <!-- ANALYSE PAR TEXTE OPENAI -->
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 border-t-4 border-t-emerald-600">
                 <h2 class="text-lg font-bold text-stone-800 mb-1">🤖 Option Premium : Tri Analytique par OpenAI</h2>
                 <p class="text-xs text-stone-500 mb-4">L'IA de traitement structuré de texte d'OpenAI va nettoyer, corriger et ordonner vos données OCR brutes en lignes d'arrivage sans consommer de quota photo.</p>
-                
-                <div id="openai-status-badge" class="mb-2">
-                    <!-- Géré par JS -->
-                </div>
+                <div id="openai-status-badge" class="mb-2"></div>
             </div>
 
-            <!-- NUMÉRISATION OCR LOCALE -->
-            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 border-t-4 border-t-blue-600">
+            <!-- EXTRACTEUR OCR LOCAL -->
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 border-t-4 border-t-blue-600">
                 <div class="flex justify-between items-start mb-1">
                     <h2 class="text-lg font-bold text-stone-800">📷 Étape 1 : Numérisation & Accumulation OCR Locale</h2>
                     <span id="scan-count" class="bg-blue-100 text-blue-800 text-xs font-bold px-2.5 py-1 rounded-full">0 scan(s)</span>
@@ -142,11 +145,11 @@
                 <div class="space-y-3">
                     <label class="flex flex-col items-center justify-center w-full h-16 border-2 border-dashed border-stone-300 rounded-xl cursor-pointer bg-stone-50 hover:bg-stone-100 transition">
                         <span class="text-xl mb-0.5">📷</span>
-                        <p class="text-xs font-semibold text-stone-600">Ajouter une photo</p>
+                        <p class="text-xs font-semibold text-stone-600">Ajouter une photo (BL ou étiquette)</p>
                         <input type="file" id="ocr-file-input" accept="image/*" class="hidden" />
                     </label>
                     <div id="ocr-status" class="hidden text-xs p-3 bg-blue-50 text-blue-800 rounded-xl font-medium animate-pulse">⏳ Extraction...</div>
-                    <textarea id="ocr-raw-text" rows="3" readonly placeholder="Données accumulées..." class="w-full p-3 rounded-xl border border-stone-200 bg-stone-50 font-mono text-xs text-stone-700 custom-scrollbar"></textarea>
+                    <textarea id="ocr-raw-text" rows="3" readonly placeholder="Données brutes accumulées..." class="w-full p-3 rounded-xl border border-stone-200 bg-stone-50 font-mono text-xs text-stone-700 custom-scrollbar"></textarea>
                     
                     <div class="grid grid-cols-3 gap-2">
                         <button onclick="copierPromptEtData()" class="bg-stone-200 hover:bg-stone-300 text-stone-700 font-semibold py-2 rounded-xl text-xs transition">📋 Copier Pack</button>
@@ -156,8 +159,8 @@
                 </div>
             </div>
 
-            <!-- ÉTAPE 2 : INJECTION ET VALIDATION -->
-            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 border-t-4 border-t-emerald-600">
+            <!-- VALIDATION DE L'INJECTION -->
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 border-t-4 border-t-emerald-600">
                 <h2 class="text-lg font-bold text-stone-800 mb-1">⚡ Étape 2 : Relire et Valider le résultat de l'IA</h2>
                 <p class="text-xs text-stone-500 mb-4">Le résultat structuré s'affiche ici. Vous pouvez corriger les lignes avant d'ajouter définitivement l'arrivage en base de données.</p>
                 <div class="space-y-4">
@@ -186,7 +189,10 @@
                 </div>
                 <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 flex items-center space-x-4">
                     <div class="p-3 bg-red-100 text-red-700 rounded-xl text-xl">🚨</div>
-                    <div><p class="text-xs font-semibold text-stone-500">Alertes DLC</p><p class="text-xl font-bold text-red-600" id="kpi-alertes">0</p></div>
+                    <div>
+                        <p class="text-xs font-semibold text-stone-500">Alertes DLC</p>
+                        <p class="text-xl font-bold text-red-600" id="kpi-alertes">0</p>
+                    </div>
                 </div>
             </div>
 
@@ -216,18 +222,25 @@
             </div>
         </section>
 
-        <!-- ONGLET 3 : CRÉATION DE BON DE LIVRAISON -->
+        <!-- ONGLET 3 : CRÉATION DE BON DE LIVRAISON TERRAVIA -->
         <section id="tab-facture" class="hidden">
             <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 print-clean">
                 
-                <div class="flex justify-between items-start border-b pb-6 mb-6 border-stone-200">
+                <!-- ENTETE OFFICIEL TERRAVIA -->
+                <div class="flex flex-col sm:flex-row justify-between items-start border-b pb-6 mb-6 border-stone-200">
                     <div>
-                        <h2 class="text-2xl font-bold text-emerald-900 tracking-tight">BON DE LIVRAISON</h2>
-                        <p class="text-xs text-stone-500 mt-1">La Ferme de Chaillouet</p>
+                        <h2 class="text-3xl font-extrabold text-emerald-950 tracking-tight">TERRAVIA</h2>
+                        <p class="text-sm font-semibold text-emerald-700 mt-0.5">Bons de Livraisons</p>
+                        <div class="text-xs text-stone-500 space-y-0.5 mt-2">
+                            <p>📍 1 chemin Rural de la Toiterie, 02400 Chierry</p>
+                            <p>📞 Tél : 03 23 83 45 67 | ✉️ contact@terravia.fr</p>
+                            <p><strong>SIRET :</strong> 928 414 135 00014</p>
+                        </div>
                     </div>
-                    <div class="text-right text-xs text-stone-600 space-y-1">
+                    <div class="text-right text-xs text-stone-600 space-y-1 mt-4 sm:mt-0">
+                        <p class="text-lg font-bold text-stone-800">BON DE LIVRAISON</p>
                         <p><strong>Date :</strong> <span id="facture-date">--/--/----</span></p>
-                        <p><strong>N° Document :</strong> <span id="facture-id" class="font-mono">BL-XXXX</span></p>
+                        <p><strong>N° Document :</strong> <span id="facture-id" class="font-mono text-emerald-800 font-bold">BL-XXXX</span></p>
                     </div>
                 </div>
 
@@ -250,11 +263,20 @@
                             <th class="p-3">Produit</th>
                             <th class="p-3">N° de Lot</th>
                             <th class="p-3">DLC</th>
-                            <th class="p-3 w-32">Poids à livrer (Kg)</th>
+                            <th class="p-3 w-32">Poids (Kg)</th>
+                            <th class="p-3 w-28">Prix H.T. (€/Kg)</th>
+                            <th class="p-3 w-28">Total H.T. (€)</th>
                             <th class="p-3 text-center no-print">Action</th>
                         </tr>
                     </thead>
                     <tbody id="facture-body" class="divide-y divide-stone-200 text-sm"></tbody>
+                    <tfoot>
+                        <tr class="border-t-2 border-stone-300 font-bold bg-stone-50">
+                            <td colspan="5" class="p-3 text-right">TOTAL GÉNÉRAL H.T. :</td>
+                            <td id="facture-total-general" class="p-3 text-emerald-800 text-base">0.00 €</td>
+                            <td class="no-print"></td>
+                        </tr>
+                    </tfoot>
                 </table>
 
                 <div id="zone-outils-facture" class="flex flex-col sm:flex-row justify-between items-center gap-4 mt-8 pt-4 border-t border-stone-200 no-print">
@@ -267,7 +289,7 @@
             </div>
         </section>
 
-        <!-- NOUVEAU : ONGLET 4 : CONFIGURATION DES ACCÈS ET CLÉS -->
+        <!-- ONGLET 4 : CONFIGURATION DES ACCÈS ET CLÉS -->
         <section id="tab-config" class="hidden max-w-2xl mx-auto space-y-6">
             <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8">
                 <h2 class="text-lg font-bold text-stone-800 border-b pb-3 mb-6">⚙️ Configuration de l'Application</h2>
@@ -304,6 +326,7 @@
 
     </main>
 
+    <!-- MODALES DE DIALOGUE INTERACTIVES -->
     <!-- BOITE DE CONFIRMATION APRES IMPRESSION (MODALE) -->
     <div id="modal-confirmation" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex justify-center items-center p-4 hidden no-print">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 text-center space-y-4">
@@ -322,40 +345,76 @@
         </div>
     </div>
 
-    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-3 pointer-events-none"></div>
+    <!-- MODALE DE CONGÉLATION -->
+    <div id="modal-congeler" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex justify-center items-center p-4 hidden no-print">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <h3 class="text-lg font-bold text-stone-800 flex items-center gap-2">❄️ Mouvement de stock : Congélation</h3>
+            <p class="text-sm text-stone-500">Le produit va être basculé en congélation. Son nom sera préfixé et sa DLC mise à jour.</p>
+            <div>
+                <label class="block text-xs font-bold text-stone-600 mb-1">Nouvelle DLC après congélation :</label>
+                <input type="date" id="freeze-dlc-input" class="w-full px-3 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50">
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <button onclick="congelationAction()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm transition">Confirmer</button>
+                <button onclick="fermerModaleCongeler()" class="bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold py-2.5 rounded-xl text-sm transition">Annuler</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE DE TRANSFORMATION (Carré de côtes -> Côtes à l'unité) -->
+    <div id="modal-transformation" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex justify-center items-center p-4 hidden no-print">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <h3 class="text-lg font-bold text-stone-800 flex items-center gap-2">🔪 Transformation : Découpe de produit</h3>
+            <p class="text-sm text-stone-500">Diviser ce produit en portions/unités individuelles pour simplifier les ventes.</p>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-stone-600 mb-1">Nouveau nom du produit découpé :</label>
+                    <input type="text" id="trans-name" placeholder="Ex: Côte de porc à l'unité" class="w-full px-3 py-2 border rounded-xl text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-stone-600 mb-1">Nombre de pièces :</label>
+                        <input type="number" id="trans-count" min="1" value="10" oninput="calculerPoidsDivise()" class="w-full px-3 py-2 border rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-600 mb-1">Poids unitaire (Kg) :</label>
+                        <input type="number" step="0.001" id="trans-weight" class="w-full px-3 py-2 border rounded-xl text-sm font-semibold text-emerald-800 bg-stone-50">
+                    </div>
+                </div>
+                <p class="text-[11px] text-stone-400 text-center">Poids total parent d'origine : <span id="trans-parent-weight">0.000</span> kg</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <button onclick="transformationAction()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm transition font-bold">Confirmer la découpe</button>
+                <button onclick="fermerModaleTransformation()" class="bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold py-2.5 rounded-xl text-sm transition">Annuler</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENEUR POUR LES NOTIFICATIONS DYNAMIQUES TOASTS (GÉRÉ ROBUSTEMENT PAR JS SI ABSENT) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-3 pointer-events-none no-print"></div>
 
     <script>
+        // Déclaration globale flexible (sécurisée)
         let supabaseClient = null;
         let donneesGlobales = [];
         let nombreDeScans = 0;
+        let currentActiveFreezeId = null;
+        let currentActiveTransformId = null;
 
-        // Initialisation de la date du jour et de l'arrivage
-        window.addEventListener('DOMContentLoaded', () => {
-            const dateObj = new Date();
-            const j = String(dateObj.getDate()).padStart(2, '0');
-            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-            const a = dateObj.getFullYear();
-            document.getElementById('session-arrivage').value = `ARRIVAGE-${j}/${m}/${a}`;
-            document.getElementById('facture-date').innerText = `${j}/${m}/${a}`;
-            document.getElementById('facture-id').innerText = `BL-${a}${m}${j}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-            // Vérification de l'initialisation de l'application
-            gererCycleAuthentificationEtChargement();
-        });
-
-        // --- MOTEUR DE SÉCURITÉ ET D'AUTHENTIFICATION ---
+        // --- CYCLE AUTHENTIFICATION ET CHARGEMENT ---
         function gererCycleAuthentificationEtChargement() {
             const savedPin = localStorage.getItem('cf_access_pin');
             const savedUrl = localStorage.getItem('cf_supabase_url');
             const savedKey = localStorage.getItem('cf_supabase_key');
 
+            // Au premier démarrage sur un nouvel appareil, l'application est vierge (pas de clés dures !)
             if (!savedPin || !savedUrl || !savedKey) {
-                // L'application n'est pas configurée -> affiche le setup
+                // S'affiche directement sous forme d'assistant de configuration initial (Setup)
                 document.getElementById('auth-form-container').classList.add('hidden');
                 document.getElementById('setup-form-container').classList.remove('hidden');
                 document.getElementById('screen-auth').classList.remove('hidden');
             } else {
-                // L'application est configurée -> écran de verrouillage
+                // Application déjà configurée sur cet appareil -> écran d'authentification par PIN
                 document.getElementById('auth-form-container').classList.remove('hidden');
                 document.getElementById('setup-form-container').classList.add('hidden');
                 document.getElementById('screen-auth').classList.remove('hidden');
@@ -363,7 +422,7 @@
         }
 
         function validerAuthentification() {
-            const savedPin = localStorage.getItem('cf_access_pin');
+            const savedPin = localStorage.getItem('cf_access_pin') || "1234";
             const enteredPin = document.getElementById('login-pin-input').value.trim();
 
             if (enteredPin === savedPin) {
@@ -372,6 +431,11 @@
                 showToast("Code PIN erroné. Veuillez réessayer.", "error");
                 document.getElementById('login-pin-input').value = "";
             }
+        }
+
+        function afficherFormulaireSetup() {
+            document.getElementById('auth-form-container').classList.add('hidden');
+            document.getElementById('setup-form-container').classList.remove('hidden');
         }
 
         function sauvegarderConfigurationInitiale() {
@@ -387,32 +451,38 @@
             localStorage.setItem('cf_supabase_url', url);
             localStorage.setItem('cf_supabase_key', key);
 
-            showToast("Configuration locale enregistrée ! Connectez-vous.");
-            gererCycleAuthentificationEtChargement();
+            showToast("Configuration locale modifiée avec succès !");
+            document.getElementById('setup-form-container').classList.add('hidden');
+            document.getElementById('auth-form-container').classList.remove('hidden');
+            document.getElementById('login-pin-input').value = "";
             document.getElementById('login-pin-input').focus();
         }
 
         function demarrerApplication() {
-            // Lecture des données d'API
             const url = localStorage.getItem('cf_supabase_url');
             const key = localStorage.getItem('cf_supabase_key');
 
+            if (!url || !key) {
+                alert("Erreur : Les informations de connexion Supabase sont manquantes.");
+                verrouillerApplication();
+                return;
+            }
+
             try {
-                // Initialisation dynamique du client Supabase (Rien n'est codé en dur !)
+                // Initialisation propre et dynamique depuis localStorage (aucune clé dans le code)
                 supabaseClient = supabase.createClient(url, key);
                 
-                // On affiche l'application
                 document.getElementById('screen-auth').classList.add('hidden');
                 document.getElementById('app-header').classList.remove('hidden');
                 document.getElementById('app-main').classList.remove('hidden');
 
-                // Mise à jour de l'UI
                 majAffichageStatutOpenAI();
                 remplirFormulaireParametres();
-                showToast("🔓 Session de travail active.");
-                
+                chargerStocks();
+                showToast("🔓 Session de travail Terravia active.");
             } catch (error) {
-                alert("Erreur d'initialisation de Supabase. Vérifiez l'URL de votre base.");
+                console.error("Erreur d'initialisation Supabase:", error);
+                alert("Erreur de communication avec Supabase. Vérifiez les informations saisies.");
                 verrouillerApplication();
             }
         }
@@ -426,13 +496,36 @@
         }
 
         function reinitialiserTout() {
-            if (confirm("⚠️ Cela supprimera l'intégralité de vos clés et du code d'accès de ce téléphone/ordinateur. Continuer ?")) {
+            if (confirm("⚠️ Cela supprimera l'intégralité de vos clés et du code d'accès de cet appareil. Continuer ?")) {
                 localStorage.clear();
                 window.location.reload();
             }
         }
 
-        // --- GESTION DES PARAMÈTRES INTERNES ---
+        // Initialisation globale au chargement de la page
+        window.addEventListener('DOMContentLoaded', () => {
+            const dateObj = new Date();
+            const j = String(dateObj.getDate()).padStart(2, '0');
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const a = dateObj.getFullYear();
+            document.getElementById('session-arrivage').value = `ARRIVAGE-${j}/${m}/${a}`;
+            document.getElementById('facture-date').innerText = `${j}/${m}/${a}`;
+            document.getElementById('facture-id').innerText = `BL-${a}${m}${j}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+            // Validation par touche Entrée
+            const pinInput = document.getElementById('login-pin-input');
+            if (pinInput) {
+                pinInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        validerAuthentification();
+                    }
+                });
+            }
+
+            gererCycleAuthentificationEtChargement();
+        });
+
+        // --- CONFIGURATION DES ACCÈS ---
         function remplirFormulaireParametres() {
             document.getElementById('config-pin').value = localStorage.getItem('cf_access_pin') || "";
             document.getElementById('config-sb-url').value = localStorage.getItem('cf_supabase_url') || "";
@@ -460,8 +553,8 @@
                 localStorage.removeItem('openai_api_key');
             }
 
-            showToast("Configurations enregistrées. Re-connexion requise...");
-            window.location.reload();
+            showToast("Configurations enregistrées.");
+            demarrerApplication();
         }
 
         function majAffichageStatutOpenAI() {
@@ -473,7 +566,7 @@
                     <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl flex items-center justify-between">
                         <div class="flex items-center space-x-2">
                             <span class="text-emerald-600">🟢</span>
-                            <span class="text-xs font-bold text-emerald-800">IA de tri OpenAI connectée et opérationnelle</span>
+                            <span class="text-xs font-bold text-emerald-800">IA de tri OpenAI connectée</span>
                         </div>
                         <span class="text-[10px] text-stone-400 font-mono">••••${savedKey.slice(-4)}</span>
                     </div>
@@ -483,7 +576,7 @@
                     <div class="bg-amber-50 border border-amber-200 p-4 rounded-xl flex items-center justify-between">
                         <div class="flex items-center space-x-2">
                             <span class="text-amber-500">🟡</span>
-                            <span class="text-xs font-semibold text-amber-800">Aucune clé OpenAI configurée sur cet appareil</span>
+                            <span class="text-xs font-semibold text-amber-800">Aucune clé OpenAI configurée</span>
                         </div>
                         <button onclick="switchTab('config')" class="text-xs text-amber-700 underline font-semibold">Ajouter</button>
                     </div>
@@ -491,8 +584,7 @@
             }
         }
 
-
-        // --- EXTRACTION DE TEXTE VIA GPT-4O-MINI (TEXTE SEULEMENT - ÉCONOMIQUE & RAPIDE) ---
+        // --- EXTRACTION DE TEXTE VIA GPT-4O-MINI ---
         async function analyserTexteOcrAvecIA() {
             const rawText = document.getElementById('ocr-raw-text').value.trim();
             if (!rawText) return showToast("Aucun texte brut à analyser. Faites d'abord un scan.", "error");
@@ -516,9 +608,9 @@
                         messages: [
                             {
                                 role: "system",
-                                content: `Agis en tant qu'assistant de tri logistique expert pour La Ferme de Chaillouet. Analyse ce texte brut OCR d'un ou plusieurs bons de livraison de viande (et d'étiquettes de cartons).
+                                content: `Agis en tant qu'assistant de tri logistique expert pour Terravia. Analyse ce texte brut OCR d'un ou plusieurs bons de livraison de viande (et d'étiquettes de cartons).
 Nettoie les fautes de frappe de l'OCR, identifie chaque morceau, son poids associé en kg, son lot et sa DLC.
-Renvoie UNIQUEMENT les lignes structurées au format strict suivant (séparées par des barres verticales), sans aucune phrase d'introduction ni de conclusion, sans bloc de code markdown (comme \`\`\` ou \`\`\`text), juste du texte brut :
+Renvoie UNIQUEMENT les lignes structurées au format strict suivant (séparées par des barres verticales), sans aucune phrase d'introduction ni de conclusion, sans bloc de code markdown, juste du texte brut :
 PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
                             },
                             {
@@ -613,14 +705,32 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
             if (tabId === 'config') remplirFormulaireParametres();
         }
 
+        // --- NOTIFICATION ROBUSTE (TOASTS) AVEC AUTO-CONSTRUCTION ---
         function showToast(message, type = "success") {
-            const container = document.getElementById('toast-container');
+            let container = document.getElementById('toast-container');
+            
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'toast-container';
+                container.className = "fixed bottom-5 right-5 z-50 flex flex-col space-y-3 pointer-events-none no-print";
+                document.body.appendChild(container);
+            }
+
             const toast = document.createElement('div');
             const bgColor = type === "success" ? "bg-emerald-600" : "bg-red-600";
-            toast.className = `${bgColor} text-white px-6 py-3 rounded-xl shadow-lg flex items-center space-x-3 toast-animate text-sm`;
-            toast.innerHTML = `<span class="font-medium">${message}</span>`;
+            
+            toast.className = `${bgColor} text-white px-6 py-3 rounded-xl shadow-lg flex items-center space-x-3 toast-animate text-sm font-medium transition-opacity duration-300`;
+            toast.innerHTML = `<span>${message}</span>`;
+            
             container.appendChild(toast);
-            setTimeout(() => toast.remove(), 3500);
+            
+            // Disparition après 3.5 secondes
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => {
+                    toast.remove();
+                }, 300);
+            }, 3500);
         }
 
         function calculerStatut(dlcValue) {
@@ -634,6 +744,7 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
             return "🟢 OK";
         }
 
+        // INSERTION EN BASE DE DONNÉES
         async function traiterImportTexteIA() {
             const textarea = document.getElementById('ia-text-import');
             const texteBrut = textarea.value.trim();
@@ -648,7 +759,7 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
                     const poids = parseFloat(segments[1].replace(',', '.')) || 0;
                     if (segments[0] && poids > 0) {
                         listeMorceaux.push({
-                            produit: segments[0], poids: poids, fournisseur: segments[2],
+                            produit: segments[0], poids: poids, fournisseur: segments[2] || "N/A",
                             lot: segments[3].toUpperCase(), dlc: segments[4] || "",
                             status: calculerStatut(segments[4]), arrivage: arrivageLabel
                         });
@@ -659,7 +770,7 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
             try {
                 const { error } = await supabaseClient.from('stocks').insert(listeMorceaux);
                 if (error) throw error;
-                showToast(`🟢 Arrivage "${arrivageLabel}" injecté.`);
+                showToast(`🟢 Arrivage "${arrivageLabel}" injecté avec succès.`);
                 textarea.value = "";
             } catch (error) { showToast(error.message, "error"); }
         }
@@ -701,9 +812,11 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
                     <td class="p-4 text-sm text-stone-600 font-mono text-xs cell-lot">${item.lot}</td>
                     <td class="p-4 text-sm font-medium text-stone-700 cell-dlc" data-date="${item.dlc}">${item.dlc ? item.dlc.split('-').reverse().join('/') : 'N/A'}</td>
                     <td class="p-4 text-sm"><span class="px-3 py-1 rounded-full text-xs border ${badgeClass}">${statut}</span></td>
-                    <td class="p-4 text-sm text-center space-x-2">
-                        <button onclick="activerEdition('${item.id}')" class="btn-edit text-stone-500 p-1 bg-white rounded shadow-sm border border-stone-200">✏️</button>
-                        <button onclick="supprimerLigne('${item.id}')" class="text-stone-400 p-1 bg-white rounded shadow-sm border border-stone-200">🗑️</button>
+                    <td class="p-4 text-sm text-center space-x-1">
+                        <button onclick="ouvrirCongelerModal('${item.id}', '${item.dlc}')" class="text-blue-500 p-1 bg-white rounded shadow-sm border border-stone-200" title="Congeler">❄️</button>
+                        <button onclick="ouvrirTransformationModal('${item.id}', '${item.produit}', ${item.poids})" class="text-amber-600 p-1 bg-white rounded shadow-sm border border-stone-200" title="Découper">🔪</button>
+                        <button onclick="activerEdition('${item.id}')" class="btn-edit text-stone-500 p-1 bg-white rounded shadow-sm border border-stone-200" title="Modifier">✏️</button>
+                        <button onclick="supprimerLigne('${item.id}')" class="text-stone-400 p-1 bg-white rounded shadow-sm border border-stone-200" title="Supprimer">🗑️</button>
                     </td>
                 `;
                 tbody.appendChild(tr);
@@ -723,7 +836,131 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
             document.getElementById('kpi-alertes').innerText = alertes;
         }
 
-        // --- ALIMENTATION DU MENU SELECTEUR DE SORTIE DE STOCK ---
+        // --- MOUVEMENTS DE STOCKS ---
+
+        // ❄️ CONGÉLATION
+        function ouvrirCongelerModal(id, currentDlc) {
+            currentActiveFreezeId = id;
+            const freezeDlcInput = document.getElementById('freeze-dlc-input');
+            
+            let baseDate = new Date();
+            if (currentDlc) baseDate = new Date(currentDlc);
+            baseDate.setDate(baseDate.getDate() + 180);
+            
+            freezeDlcInput.value = baseDate.toISOString().split('T')[0];
+            document.getElementById('modal-congeler').classList.remove('hidden');
+        }
+
+        function fermerModaleCongeler() {
+            document.getElementById('modal-congeler').classList.add('hidden');
+            currentActiveFreezeId = null;
+        }
+
+        async function congelationAction() {
+            if (!currentActiveFreezeId) return;
+            const newDlc = document.getElementById('freeze-dlc-input').value;
+            if (!newDlc) return showToast("DLC requise", "error");
+
+            const item = donneesGlobales.find(i => i.id === currentActiveFreezeId);
+            if (!item) return;
+
+            const nouveauNom = `❄️ ${item.produit} (CONGELÉ)`;
+
+            try {
+                const { error } = await supabaseClient
+                    .from('stocks')
+                    .update({
+                        produit: nouveauNom,
+                        dlc: newDlc,
+                        status: calculerStatut(newDlc)
+                    })
+                    .eq('id', currentActiveFreezeId);
+
+                if (error) throw error;
+                showToast("Produit congelé avec succès !");
+                fermerModaleCongeler();
+                chargerStocks();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        // 🔪 TRANSFORMATION
+        function ouvrirTransformationModal(id, nom, poids) {
+            currentActiveTransformId = id;
+            document.getElementById('trans-parent-weight').innerText = parseFloat(poids).toFixed(3);
+            
+            let nomSuggere = "Côtelette à l'unité";
+            if (nom.toLowerCase().includes("côte")) {
+                nomSuggere = "Côte à l'unité";
+            }
+            document.getElementById('trans-name').value = nomSuggere;
+            document.getElementById('trans-count').value = 10;
+            
+            calculerPoidsDivise();
+            document.getElementById('modal-transformation').classList.remove('hidden');
+        }
+
+        function fermerModaleTransformation() {
+            document.getElementById('modal-transformation').classList.add('hidden');
+            currentActiveTransformId = null;
+        }
+
+        function calculerPoidsDivise() {
+            const parentWeight = parseFloat(document.getElementById('trans-parent-weight').innerText) || 0;
+            const count = parseInt(document.getElementById('trans-count').value) || 1;
+            const unitWeight = parentWeight / count;
+            document.getElementById('trans-weight').value = unitWeight.toFixed(3);
+        }
+
+        async function transformationAction() {
+            if (!currentActiveTransformId) return;
+            const nomUnitaire = document.getElementById('trans-name').value.trim();
+            const count = parseInt(document.getElementById('trans-count').value) || 1;
+            const unitWeight = parseFloat(document.getElementById('trans-weight').value) || 0;
+
+            if (!nomUnitaire) return showToast("Nom requis", "error");
+            if (unitWeight <= 0) return showToast("Poids invalide", "error");
+
+            const parentItem = donneesGlobales.find(i => i.id === currentActiveTransformId);
+            if (!parentItem) return;
+
+            try {
+                const { error: updateError } = await supabaseClient
+                    .from('stocks')
+                    .update({
+                        poids: 0,
+                        status: `🔴 Transformé (${count} unités)`
+                    })
+                    .eq('id', currentActiveTransformId);
+
+                if (updateError) throw updateError;
+
+                let ribs = [];
+                for (let i = 0; i < count; i++) {
+                    ribs.push({
+                        produit: `${nomUnitaire} [${i+1}/${count}]`,
+                        poids: unitWeight,
+                        fournisseur: parentItem.fournisseur,
+                        lot: `${parentItem.lot}-${i+1}`,
+                        dlc: parentItem.dlc,
+                        status: calculerStatut(parentItem.dlc),
+                        arrivage: parentItem.arrivage
+                    });
+                }
+
+                const { error: insertError } = await supabaseClient.from('stocks').insert(ribs);
+                if (insertError) throw insertError;
+
+                showToast(`Découpe effectuée : ${count} pièces générées !`);
+                fermerModaleTransformation();
+                chargerStocks();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        // --- CRÉATION DE BON DE LIVRAISON ---
         async function alimenterSelectSortie() {
             if (!supabaseClient) return;
             const select = document.getElementById('facture-select-stock');
@@ -735,6 +972,7 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
                     .select('*')
                     .gt('poids', 0)
                     .not('status', 'ilike', '%Vendu%')
+                    .not('status', 'ilike', '%Transformé%')
                     .order('produit', { ascending: true });
 
                 if (error) throw error;
@@ -744,13 +982,12 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
                 donneesGlobales.forEach(item => {
                     const option = document.createElement('option');
                     option.value = item.id;
-                    option.innerText = `${item.produit} — Lot: ${item.lot} (${parseFloat(item.poids).toFixed(3)} kg dispo) — DLC: ${item.dlc.split('-').reverse().join('/')}`;
+                    option.innerText = `${item.produit} — Lot: ${item.lot} (${parseFloat(item.poids).toFixed(3)} kg dispo)`;
                     select.appendChild(option);
                 });
             } catch (error) { console.error("Erreur sélecteur:", error.message); }
         }
 
-        // AJOUTER UNE LIGNE DANS LE BON DE LIVRAISON DE SORTIE
         function ajouterLigneGrid(id, produit, lot, dlc, poidsMax) {
             const tbody = document.getElementById('facture-body');
             
@@ -767,14 +1004,47 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
                 <td class="p-3 font-mono text-xs text-stone-600">${lot}</td>
                 <td class="p-3 text-stone-600">${dlc.split('-').reverse().join('/')}</td>
                 <td class="p-3">
-                    <input type="number" step="0.001" max="${poidsMax}" value="${poidsMax}" class="input-poids-sortie w-28 px-2 py-1 border rounded bg-emerald-50 text-emerald-900 font-bold text-sm outline-none border-emerald-300">
+                    <input type="number" step="0.001" max="${poidsMax}" value="${poidsMax}" oninput="recalculerLigneFacture('${id}')" class="input-poids-sortie w-28 px-2 py-1 border rounded bg-emerald-50 text-emerald-900 font-bold text-sm outline-none border-emerald-300">
                     <span class="text-[10px] text-stone-400 block mt-0.5 max-label">Max: ${parseFloat(poidsMax).toFixed(3)} kg</span>
                 </td>
+                <td class="p-3">
+                    <input type="number" step="0.01" value="12.50" oninput="recalculerLigneFacture('${id}')" class="input-prix-sortie w-24 px-2 py-1 border rounded bg-emerald-50 text-emerald-950 font-bold text-sm outline-none border-emerald-300">
+                </td>
+                <td class="p-3 font-bold text-stone-800 text-right pr-6" id="total-ligne-${id}">
+                    0.00 €
+                </td>
                 <td class="p-3 text-center no-print">
-                    <button onclick="document.getElementById('item-facture-${id}').remove()" class="text-red-500 hover:text-red-700 text-lg">×</button>
+                    <button onclick="document.getElementById('item-facture-${id}').remove(); recalculerTotalFacture();" class="text-red-500 hover:text-red-700 text-lg">×</button>
                 </td>
             `;
             tbody.appendChild(tr);
+            recalculerLigneFacture(id);
+        }
+
+        function recalculerLigneFacture(id) {
+            const row = document.getElementById(`item-facture-${id}`);
+            if (!row) return;
+
+            const poids = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
+            const prixUnitaire = parseFloat(row.querySelector('.input-prix-sortie').value) || 0;
+            const total = poids * prixUnitaire;
+
+            document.getElementById(`total-ligne-${id}`).innerText = `${total.toFixed(2)} €`;
+            recalculerTotalFacture();
+        }
+
+        function recalculerTotalFacture() {
+            const rows = document.querySelectorAll('.item-facture-row');
+            let totalGeneral = 0;
+
+            rows.forEach(row => {
+                const id = row.getAttribute('data-id');
+                const poids = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
+                const prixUnitaire = parseFloat(row.querySelector('.input-prix-sortie').value) || 0;
+                totalGeneral += poids * prixUnitaire;
+            });
+
+            document.getElementById('facture-total-general').innerText = `${totalGeneral.toFixed(2)} €`;
         }
 
         function ajouterLigneDepuisStock() {
@@ -789,31 +1059,28 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
             select.value = "";
         }
 
-        // --- DOUBLE SÉCURITÉ : ACTION 1 : IMPRESSION ---
+        // --- DOUBLE SÉCURITÉ : IMPRESSION ET CONFIRMATION ---
         function lancerImpressionBL() {
             const clientInput = document.getElementById('facture-client').value.trim();
             const rows = document.querySelectorAll('.item-facture-row');
 
-            if(!clientInput) return alert("Veuillez indiquer le nom du destinataire / client avant d'imprimer.");
-            if(rows.length === 0) return alert("Le bon de livraison est vide. Ajoutez au moins un morceau.");
+            if(!clientInput) return alert("Veuillez indiquer le destinataire avant d'imprimer.");
+            if(rows.length === 0) return alert("Le bon de livraison est vide.");
 
-            // Étape de sécurité : poids valides
             for (let row of rows) {
                 const poidsMaxDispo = parseFloat(row.getAttribute('data-max'));
                 const poidsALivrer = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
 
                 if(poidsALivrer <= 0 || poidsALivrer > poidsMaxDispo) {
-                    return alert("Le poids saisi sur l'une des lignes est incorrect ou dépasse la quantité actuellement en stock.");
+                    return alert("Le poids saisi sur l'une des lignes dépasse la quantité disponible.");
                 }
             }
 
             window.print();
-
-            // Affiche la modale de décision
             document.getElementById('modal-confirmation').classList.remove('hidden');
         }
 
-        // --- ACTION 2A : CONFIRMATION ET MISE À JOUR DE SUPABASE ---
+        // CONFIRMATION RETRAIT DU STOCK
         async function appliquerModificationsStock() {
             const rows = document.querySelectorAll('.item-facture-row');
             const numBL = document.getElementById('facture-id').innerText;
@@ -873,7 +1140,7 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
             showToast("Modifications conservées. Vous pouvez corriger la facture.", "info");
         }
 
-        // --- OUTILS ET COMPLÉMENTAIRES ---
+        // --- RECHERCHE ET EDITION DU STOCK ---
         function filtrerTableau() {
             const query = document.getElementById('search-input').value.toLowerCase();
             const resultats = donneesGlobales.filter(item => 
@@ -894,7 +1161,7 @@ PRODUIT | POIDS | FOURNISSEUR | LOT | DLC (Format strict AAAA-MM-JJ)`
             const cellDlc = row.querySelector('.cell-dlc');
 
             cellArrivage.innerHTML = `<input type="text" class="w-20 px-1 border rounded text-xs" value="${cellArrivage.innerText}">`;
-            cellProduit.innerHTML = `<input type="text" class="w-full px-1 border rounded text-xs" value="${cellProduit.innerText}">`;
+            cellProduit.innerHTML = `<input type="text" class="w-full px-1 border rounded text-xs font-semibold" value="${cellProduit.innerText}">`;
             cellPoids.innerHTML = `<input type="number" step="0.001" class="w-16 px-1 border rounded text-xs font-bold" value="${cellPoids.getAttribute('data-value')}">`;
             cellFournisseur.innerHTML = `<input type="text" class="w-20 px-1 border rounded text-xs" value="${cellFournisseur.innerText}">`;
             cellLot.innerHTML = `<input type="text" class="w-20 px-1 border rounded text-xs font-mono" value="${cellLot.innerText}">`;
