@@ -741,20 +741,20 @@
                 const base64Image = reader.result;
 
                 const promptConsigne = `Agis comme l'expert logistique d'abattoir pour Terravia.
-TA MISSION : Extraire les viandes de ce document complexe (ex: factures SVA Jean Rozé, Bigard, etc.).
+TA MISSION : Extraire les viandes de ce document complexe (ex: factures SVA Jean Rozé, Bigard, étiquettes individuelles, etc.).
 
 PIÈGES FRÉQUENTS À DÉJOUER IMPÉRATIVEMENT :
-1. POIDS VS PIÈCES : La quantité de colis (ex: "5 P" ou "2 CT") n'est PAS le poids. Le vrai poids est dans la colonne en Kg (ex: "22,640 Kg" -> "22.640").
-2. TABLEAU DES LOTS : Les "Numéros de lot" sont souvent isolés dans une "Attestation d'origine" tout en bas. Si tu ne peux pas lier logiquement un lot à une ligne du haut, écris "A VERIFIER".
-3. DLC VS ABATTAGE : Ne confonds pas la "Date d'abattage" (ou date de commande) avec la DLC. S'il n'y a pas explicitement écrit DLC ou Date Limite, laisse la colonne DLC TOTALEMENT VIDE.
-4. FOURNISSEUR : Le nom du fournisseur est le grand logo ou texte en haut (ex: SVA JEAN ROZE).
+1. POIDS VS PIÈCES : La quantité de colis (ex: "5 P" ou "2 CT") n'est PAS le poids. Le vrai poids est dans la colonne en Kg. Formate-le avec un point (ex: "22,640 Kg" -> "22.640").
+2. TABLEAU DES LOTS : Si les lots sont isolés tout en bas et impossibles à lier à une ligne précise, écris "A VERIFIER".
+3. RECHERCHE DE LA DLC : Cherche activement la date d'expiration ("DLC", "A consommer jusqu'au", ou une date future logique par rapport à l'expédition). Convertis-la au format AAAA-MM-JJ. Attention : Ne la confonds pas avec la Date de Commande ou d'Abattage. Si et SEULEMENT SI aucune date d'expiration n'est présente, laisse la case vide.
+4. FOURNISSEUR : Le nom du fournisseur est le grand logo ou texte en haut.
 
 FORMAT DE SORTIE STRICT OBLIGATOIRE (Texte brut, une ligne par produit, séparateur |, aucun markdown \`\`\`) :
 PRODUIT | POIDS | FOURNISSEUR | LOT | DLC
 
-EXEMPLE ATTENDU :
+EXEMPLES ATTENDUS (Mixte avec et sans DLC) :
 ENTRECOTE VBF TEINTEE KV | 22.640 | SVA JEAN ROZE | A VERIFIER | 
-FAUX-FILET VBF T +6 KG KV | 13.180 | SVA JEAN ROZE | A VERIFIER | `;
+STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
 
                 try {
                     const response = await fetch("https://api.openai.com/v1/chat/completions", {
