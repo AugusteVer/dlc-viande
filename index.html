@@ -6,8 +6,13 @@
     <title>Terravia — Gestion des Stocks & BL</title>
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="https://nibvxetkogaptlnnisgo.supabase.co/storage/v1/object/public/Logo/Logo_terravia-removebg-preview.png">
+    
+    <!-- Scripts externes -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Moteur d'extraction PDF local et conversion -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    
     <style>
         .custom-scrollbar::-webkit-scrollbar { height: 6px; width: 6px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
@@ -18,7 +23,7 @@
 
         @media print {
             body { background: white; color: black; }
-            header, nav, #tab-saisie, #tab-stocks, #tab-config, #tab-clients, #zone-outils-facture, #toast-container, button, #modal-confirmation, #screen-auth, .no-print, [title="Supprimer"], [title="Modifier"], [title="Congeler"], [title="Découper"] { display: none !important; }
+            header, nav, #tab-prevus, #tab-saisie, #tab-stocks, #tab-config, #tab-clients, #zone-outils-facture, #toast-container, button, #modal-confirmation, #screen-auth, .no-print, [title="Supprimer"], [title="Modifier"], [title="Congeler"], [title="Découper"] { display: none !important; }
             #tab-facture { display: block !important; width: 100%; position: absolute; top: 0; left: 0; margin: 0; padding: 0; }
             .print-clean { border: none !important; box-shadow: none !important; padding: 0 !important; }
             
@@ -99,8 +104,12 @@
                 </div>
             </div>
             <nav class="flex flex-wrap justify-center gap-1.5 bg-emerald-800 p-1.5 rounded-xl">
-                <button onclick="switchTab('saisie')" id="btn-saisie" class="px-4 py-2 text-xs md:text-sm font-semibold rounded-lg bg-stone-50 text-emerald-900 shadow transition">
-                    📝 Entrée Stock
+                <button onclick="switchTab('prevus')" id="btn-prevus" class="px-4 py-2 text-xs md:text-sm font-bold rounded-lg bg-blue-100 text-blue-900 shadow transition flex items-center gap-1">
+                    🚚 Arrivages Prévus
+                </button>
+                <div class="w-px bg-emerald-700 mx-1 hidden md:block"></div>
+                <button onclick="switchTab('saisie')" id="btn-saisie" class="px-4 py-2 text-xs md:text-sm font-semibold rounded-lg text-emerald-100 hover:bg-emerald-700 transition">
+                    📝 Entrée Directe
                 </button>
                 <button onclick="switchTab('stocks')" id="btn-stocks" class="px-4 py-2 text-xs md:text-sm font-semibold rounded-lg text-emerald-100 hover:bg-emerald-700 transition">
                     📊 État Stocks
@@ -123,43 +132,117 @@
 
     <main class="flex-grow max-w-7xl mx-auto w-full px-4 py-8 hidden" id="app-main">
 
-        <!-- ONGLET 1 : SAISIE D'ARRIVAGE & AUTOMATISATION -->
-        <section id="tab-saisie" class="max-w-2xl mx-auto space-y-6 block">
-            
-            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 flex flex-col sm:flex-row justify-between items-center gap-4 border-l-4 border-l-amber-500">
-                <div class="w-full sm:w-2/3">
-                    <h3 class="text-sm font-bold text-stone-800">📦 Session d'Arrivage Active</h3>
-                    <p class="text-xs text-stone-500">Tous les scans seront affectés à ce numéro de lot global.</p>
+        <!-- ONGLET 1 : ARRIVAGES PRÉVUS (LA VEILLE) -->
+        <section id="tab-prevus" class="space-y-6 block">
+            <div class="bg-white rounded-3xl shadow-sm border border-stone-200 p-6 md:p-8 border-t-4 border-t-blue-500">
+                <div class="mb-6">
+                    <h2 class="text-xl font-bold text-stone-800 mb-1">🚚 Pointage & Arrivages Prévus (La veille)</h2>
+                    <p class="text-sm text-stone-500">Préparez vos fiches de réception. Importez un document pour générer la liste des cartons attendus.</p>
                 </div>
-                <input type="text" id="session-arrivage" class="w-full sm:w-1/3 px-3 py-2 border border-stone-300 rounded-xl text-sm font-semibold text-stone-700 bg-amber-50 outline-none">
-            </div>
 
-            <!-- NOUVEAU MODULE: ANALYSE VISION DIRECTE PAR OPENAI -->
-            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 border-t-4 border-t-emerald-600">
-                <h2 class="text-lg font-bold text-stone-800 mb-1">🤖 Scan Intelligent (Photo vers Supabase)</h2>
-                <p class="text-xs text-stone-500 mb-6">Prenez en photo votre Bon de Livraison ou vos étiquettes de cartons. L'IA lit tout, même le manuscrit, et vous propose une liste de produits à vérifier avant injection.</p>
-                
                 <div class="space-y-4">
-                    <!-- Zone dynamique de clé OpenAI -->
-                    <div id="openai-key-container"></div>
+                    <!-- Zone dynamique de clé OpenAI pour Prévus -->
+                    <div class="openai-key-container mb-4"></div>
 
-                    <!-- Upload direct OpenAI -->
-                    <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-emerald-400 rounded-2xl cursor-pointer bg-emerald-50/50 hover:bg-emerald-50 transition">
-                        <span class="text-3xl mb-1">📸</span>
-                        <p class="text-sm font-bold text-emerald-800">Scanner un BL ou une Étiquette</p>
-                        <p class="text-[10px] text-emerald-600 font-medium">Lecture intelligente des poids, lots et DLC</p>
-                        <input type="file" id="openai-file-input" accept="image/*" class="hidden" />
+                    <!-- 1. BOUTON PRINCIPAL : ANALYSE IA -->
+                    <label class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-emerald-400 rounded-2xl cursor-pointer bg-emerald-50/50 hover:bg-emerald-50 transition relative overflow-hidden mb-2">
+                        <span class="text-4xl mb-2">🤖</span>
+                        <p class="text-lg font-bold text-emerald-900">Analyse IA (Photo ou PDF)</p>
+                        <p class="text-sm text-emerald-700 font-medium mt-1">L'IA lit les factures complexes, les scans ou les photos (Recommandé).</p>
+                        <!-- NOTE: ID spécifique pour l'onglet prévus -->
+                        <input type="file" id="openai-file-input-prevus" accept="image/*,application/pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
                     </label>
+                    
+                    <div id="openai-status-prevus" class="hidden text-sm p-4 bg-emerald-100 text-emerald-950 rounded-xl font-bold animate-pulse flex items-center justify-center gap-3 shadow-inner mb-4">
+                        <span class="animate-spin text-xl">⏳</span> Traitement IA du document en cours...
+                    </div>
 
-                    <div id="openai-status" class="hidden text-sm p-4 bg-emerald-100 text-emerald-950 rounded-xl font-bold animate-pulse flex items-center justify-center gap-3 shadow-inner">
-                        <span class="animate-spin text-xl">⏳</span> Analyse et déchiffrage de l'image en cours...
+                    <!-- 2. BOUTON SECONDAIRE : EXTRACTEUR LOCAL -->
+                    <button type="button" onclick="document.getElementById('zone-local-pdf').classList.toggle('hidden')" class="w-full text-xs font-bold text-stone-500 uppercase tracking-wider mt-4 mb-2 flex items-center justify-between p-3 bg-stone-50 border border-stone-200 rounded-xl hover:bg-stone-100 transition">
+                        <span>⚙️ Alternative : Extracteur PDF (Local / Gratuit / Sans IA)</span>
+                        <span>▼</span>
+                    </button>
+
+                    <div id="zone-local-pdf" class="hidden bg-blue-50 border-2 border-dashed border-blue-300 rounded-2xl p-6 text-center hover:bg-blue-100 transition cursor-pointer relative overflow-hidden mt-2">
+                        <input type="file" id="pdf-local-input" accept="application/pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                        <span class="text-4xl mb-2 block">📄</span>
+                        <p class="text-lg font-bold text-blue-900">Lecture PDF Automatique (Alternative Locale)</p>
+                        <p class="text-sm text-blue-700 font-medium mt-1">Ne fonctionne que si le PDF contient du vrai texte sélectionnable.</p>
+                    </div>
+
+                    <div id="pdf-status" class="hidden mt-2 text-sm p-4 bg-blue-100 text-blue-900 rounded-xl font-bold animate-pulse flex items-center justify-center gap-3 shadow-inner">
+                        <span class="animate-spin text-xl">⏳</span> Extraction locale du texte en cours...
                     </div>
                 </div>
             </div>
 
-            <!-- Saisie Manuelle de Secours -->
+            <!-- ALTERNATIVE : SAISIE MANUELLE DES PRÉVISIONS -->
+            <div class="bg-stone-50 rounded-3xl border border-stone-200 p-6 shadow-sm">
+                <h3 class="text-sm font-bold text-stone-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <span>✍️ Alternative : Ajout manuel rapide</span>
+                </h3>
+                <form id="form-prevu-manuel" class="space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="lg:col-span-2">
+                            <input type="text" id="prevu-man-produit" required placeholder="Produit attendu (ex: Faux-filet)" class="w-full px-4 py-3.5 rounded-xl border border-stone-300 text-sm font-semibold text-stone-800">
+                        </div>
+                        <div>
+                            <input type="text" id="prevu-man-fournisseur" required placeholder="Fournisseur" class="w-full px-4 py-3.5 rounded-xl border border-stone-300 text-sm">
+                        </div>
+                        <div>
+                            <input type="number" step="0.001" id="prevu-man-poids" placeholder="Poids (Optionnel)" class="w-full px-4 py-3.5 rounded-xl border border-stone-300 text-sm font-bold text-amber-800 bg-amber-50">
+                        </div>
+                    </div>
+                    <button type="submit" id="btn-submit-prevu" class="w-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold py-4 rounded-xl text-sm transition flex justify-center items-center gap-2">
+                        <span>➕ Créer une fiche d'attente manuellement</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- ZONE DE POINTAGE MOBILE (Grandes cartes) -->
+            <div class="pt-4">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
+                    <h3 class="text-2xl font-bold text-stone-800">📋 Fiches de Réception (Jour J)</h3>
+                    <button onclick="chargerPrevisions()" class="text-sm bg-white border border-stone-300 py-2 px-6 rounded-xl font-bold shadow-sm hover:bg-stone-50 transition w-full sm:w-auto">🔄 Rafraîchir</button>
+                </div>
+                
+                <div id="loader-prevus" class="text-center py-10 text-stone-500 hidden">⏳ Chargement des prévisions...</div>
+                
+                <div id="grid-prevus" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Les fiches de réception générées en JS iront ici -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ONGLET 2 : SAISIE D'ARRIVAGE (DIRECTE EN STOCK) -->
+        <section id="tab-saisie" class="hidden max-w-2xl mx-auto space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 flex flex-col sm:flex-row justify-between items-center gap-4 border-l-4 border-l-amber-500">
+                <div class="w-full sm:w-2/3">
+                    <h3 class="text-sm font-bold text-stone-800">📦 Session d'Arrivage Direct</h3>
+                    <p class="text-xs text-stone-500">Les validations vont directement dans l'inventaire réel.</p>
+                </div>
+                <input type="text" id="session-arrivage-direct" class="w-full sm:w-1/3 px-3 py-2 border border-stone-300 rounded-xl text-sm font-semibold text-stone-700 bg-amber-50 outline-none">
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 border-t-4 border-t-emerald-600">
+                <h2 class="text-lg font-bold text-stone-800 mb-1">🤖 Scan Intelligent IA (Direct)</h2>
+                <p class="text-xs text-stone-500 mb-6">Prenez en photo votre Bon de Livraison ou vos étiquettes.</p>
+                <div class="space-y-4">
+                    <div class="openai-key-container"></div>
+                    <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-emerald-400 rounded-2xl cursor-pointer bg-emerald-50/50 hover:bg-emerald-50 transition">
+                        <span class="text-3xl mb-1">📸</span>
+                        <p class="text-sm font-bold text-emerald-800">Scanner un document</p>
+                        <!-- NOTE: ID spécifique pour l'onglet direct -->
+                        <input type="file" id="openai-file-input-direct" accept="image/*,application/pdf" class="hidden" />
+                    </label>
+                    <div id="openai-status-direct" class="hidden text-sm p-4 bg-emerald-100 text-emerald-950 rounded-xl font-bold animate-pulse flex items-center justify-center gap-3 shadow-inner">
+                        <span class="animate-spin text-xl">⏳</span> Analyse IA en cours...
+                    </div>
+                </div>
+            </div>
+
             <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6">
-                <h2 class="text-sm font-bold text-stone-400 uppercase tracking-wider mb-4">Saisie Manuelle (Secours)</h2>
+                <h2 class="text-sm font-bold text-stone-400 uppercase tracking-wider mb-4">Saisie Manuelle Directe</h2>
                 <form id="stock-form" class="space-y-4">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="md:col-span-2">
@@ -179,13 +262,13 @@
                         </div>
                     </div>
                     <button type="submit" id="submit-btn" class="w-full bg-stone-200 hover:bg-stone-300 text-stone-700 font-bold py-2.5 rounded-xl text-sm transition">
-                        Ajouter la ligne manuellement
+                        Ajouter au stock immédiatement
                     </button>
                 </form>
             </div>
         </section>
 
-        <!-- ONGLET 2 : ETAT DES STOCKS -->
+        <!-- ONGLET 3 : ETAT DES STOCKS (RÉELS) -->
         <section id="tab-stocks" class="hidden">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                 <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 flex items-center space-x-4">
@@ -259,7 +342,7 @@
             </div>
         </section>
 
-        <!-- ONGLET 3 : CRÉATION DE BON DE LIVRAISON TERRAVIA -->
+        <!-- ONGLET 4 : CRÉATION DE BON DE LIVRAISON TERRAVIA -->
         <section id="tab-facture" class="hidden">
             <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 md:px-12 print-clean relative min-h-[800px]">
                 
@@ -349,7 +432,7 @@
             </div>
         </section>
 
-        <!-- ONGLET 4 : CONFIGURATION DES ACCÈS ET CLÉS -->
+        <!-- ONGLET 5 : CONFIGURATION DES ACCÈS ET CLÉS -->
         <section id="tab-config" class="hidden max-w-2xl mx-auto space-y-6">
             <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8">
                 <h2 class="text-lg font-bold text-stone-800 border-b pb-3 mb-6">⚙️ Configuration de l'Application</h2>
@@ -391,8 +474,8 @@
         <div class="bg-white rounded-2xl max-w-5xl w-full flex flex-col max-h-[90vh] shadow-2xl overflow-hidden border border-emerald-800">
             <div class="p-6 border-b border-stone-200 bg-emerald-50 flex justify-between items-center">
                 <div>
-                    <h3 class="text-xl font-bold text-emerald-900 flex items-center gap-2">🤖 Validation des extractions IA</h3>
-                    <p class="text-xs text-stone-500 mt-1">L'IA a lu la photo. Corrigez les éventuelles erreurs de frappe avant l'insertion en stock.</p>
+                    <h3 class="text-xl font-bold text-emerald-900 flex items-center gap-2">🤖 Validation des extractions</h3>
+                    <p class="text-xs text-stone-500 mt-1">L'IA ou le lecteur PDF a analysé le document. Corrigez les éventuelles erreurs avant de générer l'attente.</p>
                 </div>
                 <span class="bg-emerald-200 text-emerald-800 px-3 py-1 rounded-full text-xs font-bold" id="ia-modal-count">0 lignes</span>
             </div>
@@ -418,7 +501,7 @@
             <div class="p-4 bg-white border-t border-stone-200 flex justify-end gap-3">
                 <button onclick="fermerModaleIA()" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-stone-600 hover:bg-stone-100 transition">Annuler l'analyse</button>
                 <button onclick="validerInsertionDeLaModaleIA()" id="btn-confirm-ia" class="px-6 py-2.5 rounded-xl text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 shadow-md transition flex items-center gap-2">
-                    ✅ Confirmer & Créer l'Arrivage
+                    ✅ Confirmer & Créer
                 </button>
             </div>
         </div>
@@ -517,17 +600,22 @@
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-3 pointer-events-none no-print"></div>
 
     <script>
+        // Initialisation du worker pour la lecture locale des PDF
+        if (typeof pdfjsLib !== 'undefined') {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+        }
+
         let supabaseClient = null;
         let donneesGlobales = [];
+        let previsionsGlobales = []; // Stocks en "⏳ PRÉVU"
         let clientsGlobaux = [];
-        let nombreDeScans = 0;
         let currentActiveFreezeId = null;
         let currentActiveTransformId = null;
+        let isAnalysePDFPrevision = false; // Drapeau pour savoir où ranger les données
         
-        // Stockage temporaire des lignes en attente de duplication
+        // Stockage temporaire des lignes en attente de duplication/insertion
         let lignesEnAttenteInsertion = [];
 
-        // --- CYCLE AUTHENTIFICATION ET CHARGEMENT ---
         function gererCycleAuthentificationEtChargement() {
             const savedPin = localStorage.getItem('cf_access_pin');
             const savedUrl = localStorage.getItem('cf_supabase_url');
@@ -598,7 +686,8 @@
                 remplirFormulaireParametres();
                 
                 // Pré-chargement silencieux des bases de données
-                chargerStocks();
+                chargerPrevisions(); // On charge les prévisions par défaut (car premier onglet)
+                chargerStocks(); // On précharge les stocks réels
                 chargerClients();
                 
                 showToast("🔓 Session active.");
@@ -629,7 +718,10 @@
             const j = String(dateObj.getDate()).padStart(2, '0');
             const m = String(dateObj.getMonth() + 1).padStart(2, '0');
             const a = dateObj.getFullYear();
-            document.getElementById('session-arrivage').value = `ARRIVAGE-${j}/${m}/${a}`;
+            // Utiliser un ID différent pour la session d'arrivage directe afin d'éviter les conflits d'ID
+            if(document.getElementById('session-arrivage-direct')) {
+                 document.getElementById('session-arrivage-direct').value = `ARRIVAGE-${j}/${m}/${a}`;
+            }
             document.getElementById('facture-date').innerText = `${j}/${m}/${a}`;
             document.getElementById('facture-id').innerText = `BL-${a}${m}${j}-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -639,7 +731,6 @@
             gererCycleAuthentificationEtChargement();
         });
 
-        // --- GESTION DES CLÉS OPENAI ET PARAMETRES ---
         function remplirFormulaireParametres() {
             document.getElementById('config-pin').value = localStorage.getItem('cf_access_pin') || "";
             document.getElementById('config-sb-url').value = localStorage.getItem('cf_supabase_url') || "";
@@ -670,45 +761,49 @@
         }
 
         function mettreAJourUIOpenAIKey() {
-            const container = document.getElementById('openai-key-container');
+            const containers = document.querySelectorAll('.openai-key-container');
             const savedKey = localStorage.getItem('openai_api_key');
 
-            if (savedKey) {
-                container.innerHTML = `
-                    <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 p-4 rounded-xl">
-                        <div class="flex items-center space-x-3">
-                            <span class="text-emerald-600 text-lg">🟢</span>
-                            <div>
-                                <p class="text-xs font-bold text-emerald-800">Moteur IA Actif (Clé OpenAI validée)</p>
-                                <p class="text-[10px] text-stone-500 font-mono mt-0.5">••••••••••••${savedKey.slice(-4)}</p>
+            containers.forEach(container => {
+                if (savedKey) {
+                    container.innerHTML = `
+                        <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 p-4 rounded-xl">
+                            <div class="flex items-center space-x-3">
+                                <span class="text-emerald-600 text-lg">🟢</span>
+                                <div>
+                                    <p class="text-xs font-bold text-emerald-800">Moteur IA Actif (Clé OpenAI validée)</p>
+                                    <p class="text-[10px] text-stone-500 font-mono mt-0.5">••••••••••••${savedKey.slice(-4)}</p>
+                                </div>
                             </div>
+                            <button onclick="activerModificationKey()" class="text-xs text-stone-600 hover:text-emerald-700 underline font-semibold">Changer</button>
                         </div>
-                        <button onclick="activerModificationKey()" class="text-xs text-stone-600 hover:text-emerald-700 underline font-semibold">Changer</button>
-                    </div>
-                `;
-            } else {
-                container.innerHTML = `
-                    <label class="block text-[11px] font-bold text-stone-500 mb-1 uppercase tracking-wider">Clé API OpenAI requise :</label>
-                    <div class="flex gap-2">
-                        <input type="password" id="openai-key-input" placeholder="sk-proj-..." class="flex-grow px-3 py-2 border border-stone-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-600 font-mono bg-white">
-                        <button onclick="sauvegarderCleOpenAI()" class="bg-stone-800 hover:bg-stone-900 text-white px-5 py-2 rounded-xl text-xs font-bold transition shadow-sm">Valider la clé</button>
-                    </div>
-                `;
-            }
+                    `;
+                } else {
+                    container.innerHTML = `
+                        <label class="block text-[11px] font-bold text-stone-500 mb-1 uppercase tracking-wider">Clé API OpenAI requise :</label>
+                        <div class="flex gap-2">
+                            <input type="password" class="openai-key-input flex-grow px-3 py-2 border border-stone-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-600 font-mono bg-white" placeholder="sk-proj-...">
+                            <button onclick="sauvegarderCleOpenAIGlobale(this)" class="bg-stone-800 hover:bg-stone-900 text-white px-5 py-2 rounded-xl text-xs font-bold transition shadow-sm">Valider la clé</button>
+                        </div>
+                    `;
+                }
+            });
         }
 
         function activerModificationKey() {
-            const container = document.getElementById('openai-key-container');
-            container.innerHTML = `
-                <div class="flex gap-2">
-                    <input type="password" id="openai-key-input" placeholder="Nouvelle clé sk-..." class="flex-grow px-3 py-2 border border-emerald-400 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-600 font-mono bg-emerald-50">
-                    <button onclick="sauvegarderCleOpenAI()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2 rounded-xl text-xs font-bold transition">Sauvegarder</button>
-                </div>
-            `;
+            const containers = document.querySelectorAll('.openai-key-container');
+            containers.forEach(container => {
+                container.innerHTML = `
+                    <div class="flex gap-2">
+                        <input type="password" class="openai-key-input flex-grow px-3 py-2 border border-emerald-400 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-600 font-mono bg-emerald-50" placeholder="Nouvelle clé sk-...">
+                        <button onclick="sauvegarderCleOpenAIGlobale(this)" class="bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2 rounded-xl text-xs font-bold transition">Sauvegarder</button>
+                    </div>
+                `;
+            });
         }
 
-        function sauvegarderCleOpenAI() {
-            const input = document.getElementById('openai-key-input');
+        function sauvegarderCleOpenAIGlobale(btn) {
+            const input = btn.previousElementSibling;
             if (!input) return;
             const key = input.value.trim();
             if (key) {
@@ -720,79 +815,422 @@
             mettreAJourUIOpenAIKey();
         }
 
-        // --- ENVOI DIRECT À OPENAI VISION (L'APPLICATION CRÉÉ UNE MODALE) ---
-        document.getElementById('openai-file-input').addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            const apiKey = localStorage.getItem('openai_api_key') || (document.getElementById('openai-key-input') ? document.getElementById('openai-key-input').value.trim() : '');
-            if (!apiKey) {
-                showToast("Veuillez saisir votre clé OpenAI.", "error");
-                e.target.value = '';
-                return;
-            }
-
-            const statusZone = document.getElementById('openai-status');
-            statusZone.classList.remove('hidden');
-
-            const reader = new FileReader();
-            reader.readAsDataURL(file);
-            reader.onloadend = async () => {
-                const base64Image = reader.result;
-
-                const promptConsigne = `Agis comme l'expert logistique d'abattoir pour Terravia.
-TA MISSION : Extraire les viandes de ce document complexe (ex: factures SVA Jean Rozé, Bigard, étiquettes individuelles, etc.).
-
-PIÈGES FRÉQUENTS À DÉJOUER IMPÉRATIVEMENT :
-1. POIDS VS PIÈCES : La quantité de colis (ex: "5 P" ou "2 CT") n'est PAS le poids. Le vrai poids est dans la colonne en Kg. Formate-le avec un point (ex: "22,640 Kg" -> "22.640").
-2. TABLEAU DES LOTS : Si les lots sont isolés tout en bas et impossibles à lier à une ligne précise, écris "A VERIFIER".
-3. RECHERCHE DE LA DLC : Cherche activement la date d'expiration ("DLC", "A consommer jusqu'au", ou une date future logique par rapport à l'expédition). Convertis-la au format AAAA-MM-JJ. Attention : Ne la confonds pas avec la Date de Commande ou d'Abattage. Si et SEULEMENT SI aucune date d'expiration n'est présente, laisse la case vide.
-4. FOURNISSEUR : Le nom du fournisseur est le grand logo ou texte en haut.
-
-FORMAT DE SORTIE STRICT OBLIGATOIRE (Texte brut, une ligne par produit, séparateur |, aucun markdown \`\`\`) :
-PRODUIT | POIDS | FOURNISSEUR | LOT | DLC
-
-EXEMPLES ATTENDUS (Mixte avec et sans DLC) :
-ENTRECOTE VBF TEINTEE KV | 22.640 | SVA JEAN ROZE | A VERIFIER | 
-STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
+        const pdfLocalInput = document.getElementById('pdf-local-input');
+        if (pdfLocalInput) {
+            pdfLocalInput.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const statusZone = document.getElementById('pdf-status');
+                statusZone.classList.remove('hidden');
 
                 try {
-                    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-                        body: JSON.stringify({
-                            model: "gpt-4o-mini", // Garde gpt-4o-mini pour la rentabilité
-                            messages: [{
-                                role: "user",
-                                content: [
-                                    { type: "text", text: promptConsigne },
-                                    { type: "image_url", image_url: { url: base64Image } }
-                                ]
-                            }],
-                            temperature: 0.1, // Température basse = moins d'hallucinations, plus de précision mathématique
-                            max_tokens: 1500
-                        })
-                    });
-
-                    if (!response.ok) throw new Error("Erreur avec l'API OpenAI.");
-
-                    const resData = await response.json();
-                    let rawResult = resData.choices[0].message.content.trim();
-                    if (rawResult.includes("```")) rawResult = rawResult.replace(/```[a-zA-Z]*/g, "").replace(/```/g, "").trim();
-
-                    analyserEtOuvrirModaleIA(rawResult);
-
+                    const rawText = await getRawTextFromPDF(file);
+                    const parsedText = parseLocalPDFText(rawText);
+                    
+                    isAnalysePDFPrevision = true; // On indique que ça va dans "Prévus"
+                    analyserEtOuvrirModaleIA(parsedText);
                 } catch (err) {
                     console.error(err);
-                    showToast(err.message, "error");
+                    showToast("Erreur de lecture du PDF: " + err.message, "error");
                 } finally {
                     statusZone.classList.add('hidden');
                     e.target.value = '';
                 }
-            };
-        });
+            });
+        }
 
-        // --- GESTION DE LA MODALE D'INTERCEPTION IA ---
+        async function getRawTextFromPDF(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = "";
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                
+                content.items.sort((a, b) => {
+                    if (Math.abs(a.transform[5] - b.transform[5]) < 5) return a.transform[4] - b.transform[4];
+                    return b.transform[5] - a.transform[5];
+                });
+                
+                let currentY = -1;
+                let currentLine = "";
+                for (let item of content.items) {
+                    if (currentY === -1 || Math.abs(item.transform[5] - currentY) > 5) {
+                        if (currentLine) fullText += currentLine + "\n";
+                        currentLine = item.str;
+                        currentY = item.transform[5];
+                    } else {
+                        currentLine += " " + item.str;
+                    }
+                }
+                if (currentLine) fullText += currentLine + "\n";
+            }
+            return fullText;
+        }
+
+        function parseLocalPDFText(fullText) {
+            let result = "";
+            const lines = fullText.split('\n');
+            let fournisseur = "À vérifier";
+            
+            // Dictionnaire des mots à exclure impérativement (administratif, totaux, adresses)
+            const motsExclus = ['total', 'tva', 'net à payer', 'montant', 'siret', 'siren', 'iban', 'bic', 'facture', 'page', 'tel', 'email', 'solde', 'acompte', 'taux', 't.v.a', 'code', 'numéro siret', 'client', 'transport', 'palette', 'commande', 'échéance', 'rib'];
+
+            // Recherche rapide du fournisseur en haut de page
+            for (let i = 0; i < Math.min(15, lines.length); i++) {
+                const text = lines[i].trim();
+                if (text.length > 4 && !text.match(/\d{3}/) && !text.toLowerCase().includes('facture') && !text.toLowerCase().includes('bon') && !text.toLowerCase().includes('page')) {
+                    fournisseur = text;
+                    break;
+                }
+            }
+
+            lines.forEach(line => {
+                const texteLigneLower = line.trim().toLowerCase();
+                
+                // Filtre 1 : Ligne trop courte
+                if (texteLigneLower.length < 5) return;
+                
+                // Filtre 2 : La ligne contient un mot administratif (Totaux, TVA...)
+                if (motsExclus.some(mot => texteLigneLower.includes(mot))) return;
+                
+                // Filtre 3 : On cherche un format typique de poids d'abattoir (3 décimales ex: 12.340) OU un chiffre suivi de "kg"
+                const weightMatch = line.match(/(\d{1,4}[.,]\d{3})\b/) || line.match(/(\d{1,4}[.,]\d{1,3})\s*(kg|kilos?)\b/i);
+                
+                // Filtre 4 : Si on a trouvé un poids ET que la ligne contient des lettres (pour le nom du produit)
+                if (weightMatch && /[a-zA-Z]{3,}/.test(line)) {
+                    
+                    // Filtre 5 (Anti-Prix) : Si ce nombre repéré est suivi du symbole Euro, on ignore la ligne (c'est un prix, pas un poids)
+                    if (new RegExp(weightMatch[1] + '\\s*€').test(line) || texteLigneLower.includes('€') || texteLigneLower.includes('eur')) return;
+
+                    let poids = weightMatch[1].replace(',', '.');
+                    
+                    // Extraction avancée de la DLC (formats JJ/MM/AAAA, JJ-MM-AAAA, JJ.MM.AA ou précédé de DLC)
+                    let dlc = "";
+                    const dlcPrefixMatch = line.match(/(?:dlc|exp|dlv|a consommer jusqu'au|d\.l\.c\.)[\s:.-]*(\d{2}[\/.-]\d{2}[\/.-]\d{2,4})/i);
+                    const standardDateMatch = line.match(/(\d{2}[\/.-]\d{2}[\/.-]\d{2,4})/);
+                    const chosenDateMatch = dlcPrefixMatch ? dlcPrefixMatch[1] : (standardDateMatch ? standardDateMatch[0] : null);
+
+                    if (chosenDateMatch) {
+                        let parts = chosenDateMatch.split(/[\/.-]/);
+                        if (parts[2].length === 2) parts[2] = "20" + parts[2];
+                        dlc = `${parts[2]}-${parts[1]}-${parts[0]}`; 
+                    }
+
+                    // Extraction avancée du numéro de LOT
+                    let lot = "A VERIFIER";
+                    const explicitLotMatch = line.match(/(?:lot|n°\s*lot|l|batch)[\s:.-]*([A-Z0-9\/-]{4,15})/i);
+                    const codeLotPattern = line.match(/\b([A-Z]{1,3}[0-9]{4,10}|[0-9]{6,12})\b/);
+
+                    if (explicitLotMatch && explicitLotMatch[1]) {
+                        lot = explicitLotMatch[1].trim();
+                    } else if (codeLotPattern && codeLotPattern[1] && codeLotPattern[1] !== weightMatch[1]) {
+                        // On évite de reprendre le poids comme numéro de lot
+                        lot = codeLotPattern[1].trim();
+                    }
+
+                    // On nettoie le nom du produit en enlevant le poids, la date et le lot repérés
+                    let produit = line.replace(weightMatch[0], '');
+                    if (dlcPrefixMatch) produit = produit.replace(dlcPrefixMatch[0], '');
+                    else if (standardDateMatch) produit = produit.replace(standardDateMatch[0], '');
+                    if (explicitLotMatch) produit = produit.replace(explicitLotMatch[0], '');
+
+                    produit = produit.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ\s-]/g, '') // On garde uniquement les lettres et tirets
+                                      .replace(/\s+/g, ' ')
+                                      .trim();
+                    
+                    if (produit.length < 3) return; // Si le produit n'a pas un vrai nom, on l'ignore
+
+                    result += `${produit} | ${poids} | ${fournisseur} | ${lot} | ${dlc}\n`;
+                }
+            });
+            
+            if (result === "") result = "Aucun produit valide détecté (Saisie manuelle) | 0.000 | Fournisseur inconnu | A VERIFIER | \n";
+            return result;
+        }
+
+        const formPrevuManuel = document.getElementById('form-prevu-manuel');
+        if (formPrevuManuel) {
+            formPrevuManuel.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!supabaseClient) return showToast("Erreur: Supabase non initialisé.", "error");
+
+                const btn = document.getElementById('btn-submit-prevu');
+                btn.disabled = true; btn.innerText = "⏳ Ajout en cours...";
+
+                const produit = document.getElementById('prevu-man-produit').value.trim();
+                const fournisseur = document.getElementById('prevu-man-fournisseur').value.trim();
+                const poids = parseFloat(document.getElementById('prevu-man-poids').value) || 0;
+                // Obtenir la session d'arrivage, sinon défaut
+                let arrivage = "PREVU-MANUEL";
+                const dateObj = new Date();
+                arrivage += `-${String(dateObj.getDate()).padStart(2, '0')}/${String(dateObj.getMonth() + 1).padStart(2, '0')}/${dateObj.getFullYear()}`;
+
+                try {
+                    const { error } = await supabaseClient.from('stocks').insert([{
+                        arrivage: arrivage, produit: produit, poids: poids, fournisseur: fournisseur,
+                        lot: "A VERIFIER", dlc: null, status: '⏳ PRÉVU'
+                    }]);
+                    if (error) throw error;
+                    showToast(`✅ Fiche créée : ${produit}`);
+                    document.getElementById('prevu-man-produit').value = "";
+                    document.getElementById('prevu-man-poids').value = "";
+                    document.getElementById('prevu-man-produit').focus();
+                    chargerPrevisions();
+                } catch (error) { 
+                    showToast("Erreur: " + error.message, "error"); 
+                } finally { 
+                    btn.disabled = false; btn.innerHTML = "<span>➕ Créer une fiche d'attente manuellement</span>"; 
+                }
+            });
+        }
+
+        async function chargerPrevisions() {
+            if (!supabaseClient) return;
+            const loader = document.getElementById('loader-prevus');
+            const grid = document.getElementById('grid-prevus');
+            if(loader) loader.classList.remove('hidden'); 
+            if(grid) grid.innerHTML = '';
+            try {
+                const { data, error } = await supabaseClient.from('stocks').select('*').eq('status', '⏳ PRÉVU').order('id', { ascending: false });
+                if (error) throw error;
+                previsionsGlobales = data || [];
+                afficherCartesPrevisions(previsionsGlobales);
+                if(loader) loader.classList.add('hidden');
+            } catch (error) { if(loader) loader.innerHTML = "⚠️ Erreur : " + error.message; }
+        }
+
+        function afficherCartesPrevisions(data) {
+            const grid = document.getElementById('grid-prevus');
+            if(!grid) return;
+            grid.innerHTML = '';
+            
+            if (data.length === 0) {
+                grid.innerHTML = `<div class="col-span-full p-8 text-center text-stone-500 bg-white rounded-3xl border border-dashed border-stone-300 font-bold text-lg">Aucune fiche de réception en attente pour le moment.</div>`;
+                return;
+            }
+
+            data.forEach(item => {
+                const isDlcMissing = !item.dlc;
+                const dlcInputClass = isDlcMissing ? "ring-4 ring-red-400 bg-red-50 text-red-900" : "border-stone-200 focus:ring-4 focus:ring-blue-500 bg-stone-50";
+                
+                const isLotMissing = !item.lot || item.lot === 'A VERIFIER';
+                const lotInputClass = isLotMissing ? "ring-4 ring-amber-300 bg-amber-50" : "border-stone-200 bg-stone-50 focus:ring-4 focus:ring-blue-500";
+                
+                const card = document.createElement('div');
+                card.id = `prevu-card-${item.id}`;
+                card.className = "bg-white rounded-[2rem] shadow-xl border-4 border-stone-100 p-6 sm:p-8 space-y-6 relative overflow-hidden flex flex-col";
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-start gap-4">
+                        <input type="text" id="prevu-produit-${item.id}" class="text-2xl sm:text-3xl font-black text-stone-800 w-full outline-none border-b-2 border-dashed border-stone-300 focus:border-blue-500 bg-transparent py-1" value="${item.produit}">
+                        <button onclick="supprimerLignePrevue('${item.id}')" class="text-stone-300 hover:bg-red-100 hover:text-red-600 transition p-4 bg-stone-50 rounded-full" title="Produit non livré / Annuler">✕</button>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-grow">
+                        <div>
+                            <label class="block text-xs font-bold text-stone-400 uppercase tracking-wide mb-1">Poids (kg)</label>
+                            <input type="number" step="0.001" id="prevu-poids-${item.id}" class="w-full text-3xl font-black text-emerald-800 bg-emerald-50 rounded-2xl px-4 py-4 border-2 border-emerald-100 outline-none focus:ring-4 focus:ring-emerald-500 text-center" value="${item.poids}">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-stone-400 uppercase tracking-wide mb-1">Fournisseur</label>
+                            <input type="text" id="prevu-fournisseur-${item.id}" class="w-full text-xl font-bold text-stone-600 bg-stone-50 rounded-2xl px-4 py-4 border-2 border-stone-200 outline-none focus:ring-4 focus:ring-blue-500 text-center" value="${item.fournisseur}">
+                        </div>
+                        <div class="col-span-1 sm:col-span-2">
+                            <label class="flex items-center justify-between text-xs font-bold text-stone-400 uppercase tracking-wide mb-1">
+                                <span>N° de Lot</span>
+                                ${isLotMissing ? '<span class="text-amber-700 bg-amber-100 px-3 py-1 rounded text-[11px] font-bold animate-pulse">À VÉRIFIER</span>' : '<span class="text-emerald-700 bg-emerald-100 px-3 py-1 rounded text-[11px] font-bold">DÉTECTÉ</span>'}
+                            </label>
+                            <input type="text" id="prevu-lot-${item.id}" class="w-full text-2xl font-mono text-stone-800 rounded-2xl px-4 py-5 border-2 outline-none uppercase text-center transition shadow-inner ${lotInputClass}" value="${item.lot || ''}">
+                        </div>
+                        <div class="col-span-1 sm:col-span-2">
+                            <label class="flex justify-between items-center text-xs font-bold text-stone-400 uppercase tracking-wide mb-1">
+                                <span>Date Limite (DLC)</span>
+                                ${isDlcMissing ? `<span class="text-red-700 bg-red-100 px-3 py-1 rounded-full animate-pulse font-black text-[12px] shadow-sm border border-red-200">SAISIE OBLIGATOIRE</span>` : '<span class="text-emerald-700 bg-emerald-100 px-3 py-1 rounded text-[11px] font-bold">DÉTECTÉE</span>'}
+                            </label>
+                            <input type="date" id="prevu-dlc-${item.id}" class="w-full text-2xl font-black text-stone-700 rounded-2xl px-4 py-5 border-2 outline-none transition shadow-inner ${dlcInputClass}" value="${item.dlc || ''}">
+                        </div>
+                    </div>
+                    
+                    <button onclick="validerReceptionMobile('${item.id}')" class="w-full bg-blue-600 text-white font-black text-xl sm:text-2xl py-6 rounded-2xl shadow-xl hover:bg-blue-700 transition flex items-center justify-center gap-3 active:scale-95 mt-4">
+                        <span class="text-3xl">📥</span> Ajouter au Stock Réel
+                    </button>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        async function validerReceptionMobile(id) {
+            const produitInput = document.getElementById(`prevu-produit-${id}`).value.trim();
+            const poidsInput = parseFloat(document.getElementById(`prevu-poids-${id}`).value) || 0;
+            const fournisseurInput = document.getElementById(`prevu-fournisseur-${id}`).value.trim();
+            const lotInput = document.getElementById(`prevu-lot-${id}`).value.trim().toUpperCase();
+            const dlcInput = document.getElementById(`prevu-dlc-${id}`).value;
+
+            if (!dlcInput) {
+                showToast("⚠️ La DLC est obligatoire pour entrer en stock.", "error");
+                const dateBox = document.getElementById(`prevu-dlc-${id}`);
+                dateBox.classList.remove('bg-red-50');
+                dateBox.classList.add('bg-red-200');
+                setTimeout(() => dateBox.classList.remove('bg-red-200'), 500);
+                return;
+            }
+
+            const newStatus = calculerStatut(dlcInput);
+
+            try {
+                const { error } = await supabaseClient.from('stocks').update({
+                    produit: produitInput, poids: poidsInput, fournisseur: fournisseurInput,
+                    lot: lotInput, dlc: dlcInput, status: newStatus, date_scan: new Date().toISOString()
+                }).eq('id', id);
+
+                if (error) throw error;
+                showToast(`✅ ${produitInput} réceptionné !`);
+                
+                const card = document.getElementById(`prevu-card-${id}`);
+                card.classList.add('opacity-0', 'scale-90');
+                setTimeout(() => {
+                    card.remove();
+                    chargerStocks(); // Mise à jour du vrai stock en arrière-plan
+                    if (document.getElementById('grid-prevus').children.length === 0) chargerPrevisions();
+                }, 300);
+
+            } catch (error) { showToast(error.message, "error"); }
+        }
+
+        async function supprimerLignePrevue(id) {
+            if (!confirm("Ce carton n'a pas été livré ? L'annuler des prévisions ?")) return;
+            try {
+                const { error } = await supabaseClient.from('stocks').delete().eq('id', id);
+                if (error) throw error;
+                showToast("Fiche annulée."); chargerPrevisions();
+            } catch (error) { showToast(error.message, "error"); }
+        }
+
+        async function convertirFichierEnImageBase64(file) {
+            // Si c'est déjà une image, on lit direct
+            if (!file.type.includes('pdf')) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+            }
+            
+            // Si c'est un PDF, on utilise pdf.js pour le rendre sur un canvas puis l'exporter en Base64
+            if (typeof pdfjsLib === 'undefined') { 
+                throw new Error("Moteur PDF.js non chargé."); 
+            }
+            
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            
+            // On prend uniquement la première page pour l'instant (la plus courante pour les BL)
+            const page = await pdf.getPage(1);
+            
+            // On applique un scale important pour que l'IA puisse bien lire le texte
+            const viewport = page.getViewport({ scale: 2.0 });
+            
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = viewport.width; 
+            canvas.height = viewport.height;
+            
+            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+            
+            // Export en JPEG qualité 85%
+            return canvas.toDataURL('image/jpeg', 0.85);
+        }
+
+        async function executerAnalyseOpenAI(file, isPrevision, statusId) {
+            const apiKey = localStorage.getItem('openai_api_key') || (document.querySelector('.openai-key-input') ? document.querySelector('.openai-key-input').value.trim() : '');
+            
+            if (!apiKey) {
+                showToast("Veuillez configurer votre clé OpenAI.", "error");
+                return;
+            }
+
+            const statusZone = document.getElementById(statusId);
+            if(statusZone) statusZone.classList.remove('hidden');
+
+            const promptConsigne = `Agis comme l'expert logistique de negoce de viande pour Terravia.
+TA MISSION : Extraire les viandes de ce document complexe (ex: factures, étiquettes).
+PIÈGES FRÉQUENTS :
+1. POIDS VS PIÈCES : La quantité (ex: "5 P" ou "2 CT") n'est PAS le poids. Le vrai poids est en Kg. Formate avec un point (ex: "22.640").
+2. LOTS : Extrais le numéro de lot exactement. Si introuvable, écris "A VERIFIER".
+3. DLC :  laisse vide.
+
+FORMAT DE SORTIE STRICT (Texte brut, une ligne par produit, séparateur |, aucun markdown) :
+PRODUIT | POIDS | FOURNISSEUR | LOT | DLC`;
+
+            try {
+                // Conversion intelligente (Image direct ou PDF vers Image)
+                const base64Image = await convertirFichierEnImageBase64(file);
+                
+                if (!base64Image) {
+                    throw new Error("Impossible de lire l'image ou le PDF.");
+                }
+
+                const response = await fetch("https://api.openai.com/v1/chat/completions", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+                    body: JSON.stringify({
+                        model: "gpt-4o-mini",
+                        messages: [{
+                            role: "user",
+                            content: [
+                                { type: "text", text: promptConsigne },
+                                { type: "image_url", image_url: { url: base64Image } }
+                            ]
+                        }],
+                        temperature: 0.1,
+                        max_tokens: 1500
+                    })
+                });
+
+                const resData = await response.json();
+                
+                if (!response.ok) {
+                    const errorMsg = resData.error ? resData.error.message : "Erreur inconnue";
+                    throw new Error(`Erreur API OpenAI: ${errorMsg}`);
+                }
+
+                let rawResult = resData.choices[0].message.content.trim();
+                if (rawResult.includes("```")) rawResult = rawResult.replace(/```[a-zA-Z]*/g, "").replace(/```/g, "").trim();
+
+                isAnalysePDFPrevision = isPrevision;
+                analyserEtOuvrirModaleIA(rawResult);
+
+            } catch (err) {
+                console.error(err);
+                showToast(err.message, "error");
+            } finally {
+                if(statusZone) statusZone.classList.add('hidden');
+            }
+        }
+
+        // Branchement des inputs de fichiers IA
+        const aiInputPrevus = document.getElementById('openai-file-input-prevus');
+        if (aiInputPrevus) {
+            aiInputPrevus.addEventListener('change', async (e) => {
+                if (e.target.files[0]) { 
+                    await executerAnalyseOpenAI(e.target.files[0], true, 'openai-status-prevus'); 
+                    e.target.value = ''; 
+                }
+            });
+        }
+        
+        const aiInputDirect = document.getElementById('openai-file-input-direct');
+        if (aiInputDirect) {
+            aiInputDirect.addEventListener('change', async (e) => {
+                if (e.target.files[0]) { 
+                    await executerAnalyseOpenAI(e.target.files[0], false, 'openai-status-direct'); 
+                    e.target.value = ''; 
+                }
+            });
+        }
+
         function analyserEtOuvrirModaleIA(texteBrut) {
             const lignes = texteBrut.split('\n');
             const tbody = document.getElementById('ia-modal-body');
@@ -828,7 +1266,7 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
             });
 
             if (lignesValides === 0) {
-                return showToast("L'IA n'a reconnu aucun produit ou format invalide sur cette photo.", "error");
+                return showToast("Aucun produit reconnu sur le document.", "error");
             }
 
             MAJCompteurModaleIA();
@@ -840,23 +1278,30 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
             document.getElementById('ia-modal-count').innerText = `${count} ligne(s)`;
         }
 
-        function fermerModaleIA() {
-            document.getElementById('modal-ia-verification').classList.add('hidden');
-        }
+        function fermerModaleIA() { document.getElementById('modal-ia-verification').classList.add('hidden'); }
 
-        // L'utilisateur valide les données corrigées dans la modale
         async function validerInsertionDeLaModaleIA() {
             const rows = document.querySelectorAll('#ia-modal-body tr');
             if (rows.length === 0) return fermerModaleIA();
 
-            const arrivageLabel = document.getElementById('session-arrivage').value.trim() || "SANS ARRIVAGE";
-            const btnConfirm = document.getElementById('btn-confirm-ia');
-            
-            btnConfirm.disabled = true;
-            btnConfirm.innerHTML = "⏳ Création...";
+            // Déterminer l'arrivage en fonction du contexte
+            let arrivageLabel = "SANS ARRIVAGE";
+            if (isAnalysePDFPrevision) {
+                 // Si c'est pour les prévisions, on génère un identifiant de prévision du jour
+                 const dateObj = new Date();
+                 arrivageLabel = `PREVU-${String(dateObj.getDate()).padStart(2, '0')}/${String(dateObj.getMonth() + 1).padStart(2, '0')}/${dateObj.getFullYear()}`;
+            } else {
+                 // Sinon, on prend l'arrivage de la session directe
+                 const inputDirect = document.getElementById('session-arrivage-direct');
+                 if(inputDirect && inputDirect.value.trim() !== '') {
+                     arrivageLabel = inputDirect.value.trim();
+                 }
+            }
 
-            lignesEnAttenteInsertion = []; // Réinitialise le stockage
-            
+            const btnConfirm = document.getElementById('btn-confirm-ia');
+            btnConfirm.disabled = true; btnConfirm.innerHTML = "⏳ Création...";
+
+            lignesEnAttenteInsertion = []; 
             let detectionFaconBouchere = false;
 
             rows.forEach(row => {
@@ -867,44 +1312,32 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
                 const dlc = row.querySelector('.ia-dlc').value;
 
                 if (produit && poids > 0) {
+                    let finalStatus = isAnalysePDFPrevision ? "⏳ PRÉVU" : calculerStatut(dlc);
+
                     lignesEnAttenteInsertion.push({
-                        produit: produit,
-                        poids: poids,
-                        fournisseur: fournisseur,
-                        lot: lot,
-                        dlc: dlc,
-                        status: calculerStatut(dlc),
-                        arrivage: arrivageLabel
+                        produit: produit, poids: poids, fournisseur: fournisseur, lot: lot || "A VERIFIER",
+                        dlc: dlc || null, status: finalStatus, arrivage: arrivageLabel
                     });
 
-                    // Détection intelligente
                     if (produit.toLowerCase().includes("façon bouchère") || produit.toLowerCase().includes("facon bouchere")) {
                         detectionFaconBouchere = true;
                     }
                 }
             });
 
-            btnConfirm.disabled = false;
-            btnConfirm.innerHTML = "✅ Confirmer & Créer l'Arrivage";
+            btnConfirm.disabled = false; btnConfirm.innerHTML = "✅ Confirmer & Créer";
 
-            // Si "Façon Bouchère" est détecté, on dévie le flux vers la modale de multiplication
-            if (detectionFaconBouchere) {
-                fermerModaleIA();
-                ouvrirModaleFaconBouchere();
+            if (detectionFaconBouchere && !isAnalysePDFPrevision) {
+                fermerModaleIA(); ouvrirModaleFaconBouchere();
             } else {
-                // Sinon, insertion classique directe
                 executerInsertionFinale(lignesEnAttenteInsertion);
             }
         }
 
-        // --- GESTION DE LA MODALE "FAÇON BOUCHÈRE" ---
         function ouvrirModaleFaconBouchere() {
             const listContainer = document.getElementById('facon-bouchere-list');
             listContainer.innerHTML = '';
-
             lignesEnAttenteInsertion.forEach((item, index) => {
-                // On affiche tous les produits (pas que les Façon Bouchère) pour permettre de dupliquer n'importe lequel si besoin, mais surtout pour valider le lot global.
-                // Par défaut, le multiplicateur est à 1
                 const div = document.createElement('div');
                 div.className = "p-4 bg-stone-50 border border-stone-200 rounded-xl flex flex-col md:flex-row items-center justify-between gap-4";
                 div.innerHTML = `
@@ -919,32 +1352,23 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
                 `;
                 listContainer.appendChild(div);
             });
-
             document.getElementById('modal-facon-bouchere').classList.remove('hidden');
         }
 
-        function fermerModaleFaconBouchere() {
-            document.getElementById('modal-facon-bouchere').classList.add('hidden');
-        }
+        function fermerModaleFaconBouchere() { document.getElementById('modal-facon-bouchere').classList.add('hidden'); }
 
         async function validerMultiplicationFaconBouchere() {
             const btnConfirm = document.getElementById('btn-confirm-facon');
-            btnConfirm.disabled = true;
-            btnConfirm.innerHTML = "⏳ Duplication & Insertion...";
+            btnConfirm.disabled = true; btnConfirm.innerHTML = "⏳ Insertion...";
 
             let lignesFinales = [];
-
             lignesEnAttenteInsertion.forEach((item, index) => {
                 const multiplicateur = parseInt(document.getElementById(`multiplicateur-${index}`).value) || 1;
-                
                 if (multiplicateur === 1) {
                     lignesFinales.push(item);
                 } else {
-                    // Si multiplicateur > 1, on duplique la ligne en ajustant le nom ou le lot si nécessaire
                     for (let i = 0; i < multiplicateur; i++) {
-                        // On clone l'objet pour éviter les références
                         let clonedItem = JSON.parse(JSON.stringify(item));
-                        // Optionnel : ajouter un suffixe au lot pour les différencier (ex: LOT-1, LOT-2)
                         clonedItem.lot = `${item.lot}-${i+1}`; 
                         lignesFinales.push(clonedItem);
                     }
@@ -952,128 +1376,35 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
             });
 
             await executerInsertionFinale(lignesFinales);
-            
             fermerModaleFaconBouchere();
-            btnConfirm.disabled = false;
-            btnConfirm.innerHTML = "✅ Confirmer les Quantités";
+            btnConfirm.disabled = false; btnConfirm.innerHTML = "✅ Confirmer les Quantités";
         }
 
-        // Fonction factorisée pour l'insertion finale dans Supabase
         async function executerInsertionFinale(listeLignes) {
             try {
                 if (listeLignes.length > 0) {
                     const { error } = await supabaseClient.from('stocks').insert(listeLignes);
                     if (error) throw error;
-                    showToast(`🟢 Arrivage injecté avec succès ! (${listeLignes.length} cartons en stock)`);
+                    
+                    if (isAnalysePDFPrevision) {
+                        showToast(`🚚 Document Traité ! ${listeLignes.length} fiches créées en attente.`);
+                        chargerPrevisions();
+                        switchTab('prevus');
+                    } else {
+                        showToast(`🟢 Arrivage injecté ! (${listeLignes.length} cartons)`);
+                        chargerStocks();
+                    }
                 }
                 fermerModaleIA();
-                chargerStocks(); // Actualise l'inventaire en arrière-plan
-                lignesEnAttenteInsertion = []; // Nettoyage de la mémoire temporaire
+                lignesEnAttenteInsertion = []; 
+                isAnalysePDFPrevision = false; 
             } catch (error) {
                 showToast("Erreur Supabase: " + error.message, "error");
             }
         }
 
-
-        // --- GESTION DU CRM (CLIENTS) ---
-        async function chargerClients() {
-            if (!supabaseClient) return;
-            try {
-                const { data, error } = await supabaseClient.from('clients').select('*').order('nom', { ascending: true });
-                if (error) throw error;
-                clientsGlobaux = data || [];
-                afficherTableauClients();
-                alimenterSelectClientsFacture();
-            } catch (error) {
-                console.error("Erreur lecture clients:", error.message);
-            }
-        }
-
-        function afficherTableauClients() {
-            const tbody = document.getElementById('clients-body');
-            tbody.innerHTML = '';
-            if (clientsGlobaux.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="3" class="p-6 text-center text-stone-400 text-sm">Le carnet d'adresses est vide.</td></tr>`;
-                return;
-            }
-            clientsGlobaux.forEach(client => {
-                const tr = document.createElement('tr');
-                tr.className = "hover:bg-stone-100 transition";
-                tr.innerHTML = `
-                    <td class="p-4 text-sm font-bold text-stone-800">${client.nom}</td>
-                    <td class="p-4 text-sm text-stone-600 whitespace-normal">${client.adresse || '-'}</td>
-                    <td class="p-4 text-center">
-                        <button onclick="supprimerClient('${client.id}')" class="text-stone-400 hover:text-red-500 font-bold p-1">🗑️ Supprimer</button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-        }
-
-        async function ajouterClient() {
-            const inputNom = document.getElementById('new-client-name');
-            const inputAdresse = document.getElementById('new-client-address');
-            const nom = inputNom.value.trim();
-            const adresse = inputAdresse.value.trim();
-            
-            if (!nom) return showToast("Le nom du client est requis.", "error");
-
-            try {
-                const { error } = await supabaseClient.from('clients').insert([{ nom: nom, adresse: adresse }]);
-                if (error) throw error;
-                showToast("Client ajouté avec adresse !");
-                inputNom.value = "";
-                inputAdresse.value = "";
-                chargerClients();
-            } catch (error) {
-                showToast(error.message, "error");
-            }
-        }
-
-        async function supprimerClient(id) {
-            if (!confirm("Effacer ce client du carnet ?")) return;
-            try {
-                const { error } = await supabaseClient.from('clients').delete().eq('id', id);
-                if (error) throw error;
-                showToast("Client supprimé.");
-                chargerClients();
-            } catch (error) { showToast(error.message, "error"); }
-        }
-
-        function alimenterSelectClientsFacture() {
-            const select = document.getElementById('facture-client');
-            select.innerHTML = '<option value="">-- Sélectionner un client --</option>';
-            clientsGlobaux.forEach(client => {
-                const opt = document.createElement('option');
-                opt.value = client.id; // On utilise l'ID pour retrouver l'adresse ensuite
-                opt.innerText = client.nom;
-                select.appendChild(opt);
-            });
-            mettreAJourAdresseFacture(); // Réinitialise l'affichage de l'adresse
-        }
-
-        function mettreAJourAdresseFacture() {
-            const select = document.getElementById('facture-client');
-            const addressDiv = document.getElementById('facture-client-address');
-            const printNameDiv = document.getElementById('facture-client-print-name');
-            const idSelectionne = select.value;
-
-            if (!idSelectionne) {
-                addressDiv.innerText = "";
-                printNameDiv.innerText = "";
-                return;
-            }
-
-            const client = clientsGlobaux.find(c => c.id === idSelectionne);
-            if (client) {
-                printNameDiv.innerText = client.nom;
-                addressDiv.innerText = client.adresse || "Aucune adresse enregistrée";
-            }
-        }
-
-        // --- NAVIGATION INTERNE ---
         function switchTab(tabId) {
-            ['saisie', 'stocks', 'facture', 'clients', 'config'].forEach(id => {
+            ['prevus', 'saisie', 'stocks', 'facture', 'clients', 'config'].forEach(id => {
                 const el = document.getElementById(`tab-${id}`);
                 if (el) el.classList.add('hidden');
                 
@@ -1085,8 +1416,12 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
             if (currentTab) currentTab.classList.remove('hidden');
             
             const currentBtn = document.getElementById(`btn-${tabId}`);
-            if (currentBtn) currentBtn.className = "px-4 py-2 text-xs md:text-sm font-semibold rounded-lg bg-stone-50 text-emerald-900 shadow transition";
+            if (currentBtn) {
+                if (tabId === 'prevus') currentBtn.className = "px-4 py-2 text-xs md:text-sm font-bold rounded-lg bg-blue-100 text-blue-900 shadow transition flex items-center gap-1";
+                else currentBtn.className = "px-4 py-2 text-xs md:text-sm font-semibold rounded-lg bg-stone-50 text-emerald-900 shadow transition";
+            }
 
+            if (tabId === 'prevus') chargerPrevisions();
             if (tabId === 'stocks') chargerStocks();
             if (tabId === 'facture') alimenterSelectSortie();
             if (tabId === 'clients') chargerClients();
@@ -1094,12 +1429,6 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
 
         function showToast(message, type = "success") {
             let container = document.getElementById('toast-container');
-            if (!container) {
-                container = document.createElement('div');
-                container.id = 'toast-container';
-                container.className = "fixed bottom-5 right-5 z-50 flex flex-col space-y-3 pointer-events-none no-print";
-                document.body.appendChild(container);
-            }
             const toast = document.createElement('div');
             const bgColor = type === "success" ? "bg-emerald-600" : "bg-red-600";
             toast.className = `${bgColor} text-white px-6 py-3 rounded-xl shadow-lg flex items-center space-x-3 toast-animate text-sm font-medium`;
@@ -1112,69 +1441,50 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
         }
 
         function calculerStatut(dlcValue) {
-            if (!dlcValue) return "🟢 OK";
-            const dlcDate = new Date(dlcValue);
-            const today = new Date(); today.setHours(0,0,0,0);
-            const diff = Math.ceil((dlcDate - today) / (1000 * 60 * 60 * 24));
-            if (diff < 0) return "🔴 Périmé";
-            if (diff <= 3) return "🔴 CRITIQUE";
-            if (diff <= 7) return "🟡 Alerte";
-            return "🟢 OK";
-        }
+    // Si pas de DLC renseignée, on retourne un statut neutre sans faire de calcul
+    if (!dlcValue || dlcValue.trim() === "") return "🟢 OK";
+    
+    const dlcDate = new Date(dlcValue);
+    // Vérification de sécurité si la date est invalide
+    if (isNaN(dlcDate.getTime())) return "🟢 OK";
 
-        // --- MOTEUR OCR LOCAL (SECOURS) ---
-        document.getElementById('ocr-file-input').addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            const statusZone = document.getElementById('ocr-status');
-            const textareaRaw = document.getElementById('ocr-raw-text');
-            const counterBadge = document.getElementById('scan-count');
-            statusZone.classList.remove('hidden');
-            try {
-                const result = await Tesseract.recognize(file, 'fra');
-                textareaRaw.value += `\n--- SCAN N°${nombreDeScans + 1} ---\n` + result.data.text + `\n`;
-                nombreDeScans++;
-                counterBadge.innerText = `${nombreDeScans} scan(s)`;
-                statusZone.classList.add('hidden');
-                showToast(`Texte local accumulé !`);
-            } catch (err) { statusZone.classList.add('hidden'); showToast("Erreur OCR.", "error"); }
-            e.target.value = '';
-        });
+    const today = new Date(); 
+    today.setHours(0,0,0,0);
+    
+    const diff = Math.ceil((dlcDate - today) / (1000 * 60 * 60 * 24));
+    
+    if (diff < 0) return "🔴 Périmé";
+    if (diff <= 3) return "🔴 CRITIQUE";
+    if (diff <= 7) return "🟡 Alerte";
+    return "🟢 OK";
+}
 
-        function reinitialiserCumul() {
-            document.getElementById('ocr-raw-text').value = "";
-            nombreDeScans = 0;
-            document.getElementById('scan-count').innerText = "0 scan(s)";
-        }
-
-        function copierPromptEtData() {
-            const dataTexte = document.getElementById('ocr-raw-text').value.trim();
-            if (!dataTexte) return showToast("Aucune donnée.", "error");
-            navigator.clipboard.writeText(`Agis comme l'ERP Terravia. Voici les données OCR brutes :\n${dataTexte}\nRenvoie un tableau pur : PRODUIT | POIDS | FOURNISSEUR | LOT | DLC`);
-            showToast("Pack copié !");
-        }
-
-
-        // --- CHARGEMENT DU STOCK ---
         async function chargerStocks() {
             if (!supabaseClient) return;
             const loader = document.getElementById('loader-stocks');
             const table = document.getElementById('stocks-table');
-            loader.classList.remove('hidden'); table.classList.add('hidden');
+            if(loader) loader.classList.remove('hidden'); 
+            if(table) table.classList.add('hidden');
             try {
                 const { data, error } = await supabaseClient.from('stocks').select('*').order('date_scan', { ascending: false });
                 if (error) throw error;
-                donneesGlobales = data || [];
+                
+                donneesGlobales = data.filter(item => item.status !== '⏳ PRÉVU') || [];
+                
                 afficherTableau(donneesGlobales);
                 mettreAJourKPIs(donneesGlobales);
-                loader.classList.add('hidden'); table.classList.remove('hidden');
-            } catch (error) { loader.innerHTML = "⚠️ Erreur : " + error.message; }
+                if(loader) loader.classList.add('hidden'); 
+                if(table) table.classList.remove('hidden');
+            } catch (error) { if(loader) loader.innerHTML = "⚠️ Erreur : " + error.message; }
         }
 
         function afficherTableau(data) {
-            const tbody = document.getElementById('stocks-body'); tbody.innerHTML = '';
+            const tbody = document.getElementById('stocks-body'); 
+            if(!tbody) return;
+            tbody.innerHTML = '';
+            
             if (data.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-stone-500">Aucun produit.</td></tr>`; return;
+                tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-stone-500">Aucun produit réel en stock.</td></tr>`; return;
             }
             data.forEach(item => {
                 let statut = item.status || "🟢 OK";
@@ -1211,12 +1521,26 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
                     if(item.status.includes("CRITIQUE") || item.status.includes("Périmé")) alertes++;
                 }
             });
-            document.getElementById('kpi-poids').innerText = `${totalPoids.toFixed(3)} kg`;
-            document.getElementById('kpi-colis').innerText = data.filter(i => !i.status.includes("Vendu") && !i.status.includes("Transformé")).length;
-            document.getElementById('kpi-alertes').innerText = alertes;
+            const kpiPoids = document.getElementById('kpi-poids');
+            if(kpiPoids) kpiPoids.innerText = `${totalPoids.toFixed(3)} kg`;
+            
+            const kpiColis = document.getElementById('kpi-colis');
+            if(kpiColis) kpiColis.innerText = data.filter(i => !i.status.includes("Vendu") && !i.status.includes("Transformé")).length;
+            
+            const kpiAlertes = document.getElementById('kpi-alertes');
+            if(kpiAlertes) kpiAlertes.innerText = alertes;
         }
 
-        // --- MOUVEMENTS DE STOCKS ---
+        function filtrerTableau() {
+            const query = document.getElementById('search-input').value.toLowerCase();
+            const resultats = donneesGlobales.filter(item => 
+                (item.produit && item.produit.toLowerCase().includes(query)) ||
+                (item.lot && item.lot.toLowerCase().includes(query)) ||
+                (item.arrivage && item.arrivage.toLowerCase().includes(query))
+            );
+            afficherTableau(resultats);
+        }
+
         function ouvrirCongelerModal(id, currentDlc) {
             currentActiveFreezeId = id;
             const freezeDlcInput = document.getElementById('freeze-dlc-input');
@@ -1282,149 +1606,6 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
             } catch (err) { showToast(err.message, "error"); }
         }
 
-        // --- BL DE SORTIE ---
-        async function alimenterSelectSortie() {
-            if (!supabaseClient) return;
-            const select = document.getElementById('facture-select-stock');
-            select.innerHTML = '<option value="">-- Sélectionner un lot disponible --</option>';
-            try {
-                const { data, error } = await supabaseClient.from('stocks').select('*').gt('poids', 0).not('status', 'ilike', '%Vendu%').not('status', 'ilike', '%Transformé%').order('produit', { ascending: true });
-                if (error) throw error;
-                donneesGlobales = data || [];
-                donneesGlobales.forEach(item => {
-                    const opt = document.createElement('option'); opt.value = item.id;
-                    opt.innerText = `${item.produit} — Lot: ${item.lot} (${parseFloat(item.poids).toFixed(3)} kg dispo)`;
-                    select.appendChild(opt);
-                });
-            } catch (error) { console.error(error.message); }
-        }
-
-        function ajouterLigneGrid(id, produit, lot, dlc, poidsMax) {
-            const tbody = document.getElementById('facture-body');
-            if(document.getElementById(`item-facture-${id}`)) return;
-            const tr = document.createElement('tr');
-            tr.id = `item-facture-${id}`; tr.className = "item-facture-row hover:bg-stone-50 transition";
-            tr.setAttribute("data-id", id); tr.setAttribute("data-max", poidsMax);
-            tr.innerHTML = `
-                <td class="py-3 px-2 font-bold text-stone-800">${produit}</td>
-                <td class="py-3 px-2 font-mono text-xs text-stone-600">${lot}</td>
-                <td class="py-3 px-2 text-stone-600">${dlc ? dlc.split('-').reverse().join('/') : ''}</td>
-                <td class="py-3 px-2 text-right">
-                    <input type="number" step="0.001" max="${poidsMax}" value="${poidsMax}" oninput="recalculerLigneFacture('${id}')" class="input-poids-sortie w-24 text-right px-2 py-1.5 border rounded-lg bg-white text-emerald-900 font-bold text-sm outline-none border-stone-300 focus:border-emerald-500 transition shadow-sm">
-                    <span class="text-[10px] text-stone-400 block mt-0.5 max-label text-right">Max: ${parseFloat(poidsMax).toFixed(3)} kg</span>
-                </td>
-                <td class="py-3 px-2 text-right">
-                    <div class="flex items-center justify-end gap-1">
-                        <input type="number" step="0.01" value="12.50" oninput="recalculerLigneFacture('${id}')" class="input-prix-sortie w-20 text-right px-2 py-1.5 border rounded-lg bg-white text-stone-900 font-bold text-sm outline-none border-stone-300 focus:border-emerald-500 transition shadow-sm">
-                        <span class="text-stone-500 text-xs print:hidden">€</span>
-                    </div>
-                </td>
-                <td class="py-3 px-2 font-bold text-emerald-800 text-right whitespace-nowrap" id="total-ligne-${id}">0.00 €</td>
-                <td class="py-3 px-2 text-center no-print"><button onclick="document.getElementById('item-facture-${id}').remove(); recalculerTotalFacture();" class="text-stone-400 hover:text-red-500 text-lg transition font-bold">✕</button></td>
-            `;
-            tbody.appendChild(tr);
-            recalculerLigneFacture(id);
-        }
-
-        function recalculerLigneFacture(id) {
-            const row = document.getElementById(`item-facture-${id}`);
-            if (!row) return;
-            const poids = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
-            const prix = parseFloat(row.querySelector('.input-prix-sortie').value) || 0;
-            document.getElementById(`total-ligne-${id}`).innerText = `${(poids * prix).toFixed(2)} €`;
-            recalculerTotalFacture();
-        }
-
-        function recalculerTotalFacture() {
-            const rows = document.querySelectorAll('.item-facture-row');
-            let totalArgent = 0; let totalPoids = 0; let totalLignes = rows.length;
-
-            rows.forEach(row => {
-                const poids = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
-                const prix = parseFloat(row.querySelector('.input-prix-sortie').value) || 0;
-                totalPoids += poids;
-                totalArgent += (poids * prix);
-            });
-
-            document.getElementById('facture-total-general').innerText = `${totalArgent.toFixed(2)} €`;
-            document.getElementById('facture-total-poids').innerText = `${totalLignes} colis — ${totalPoids.toFixed(3)} kg`;
-        }
-
-        function ajouterLigneDepuisStock() {
-            const select = document.getElementById('facture-select-stock');
-            const id = select.value; if(!id) return;
-            const item = donneesGlobales.find(i => i.id === id);
-            if(item) ajouterLigneGrid(item.id, item.produit, item.lot, item.dlc, item.poids);
-            select.value = "";
-        }
-
-        function lancerImpressionBL() {
-            const clientInput = document.getElementById('facture-client').value;
-            const rows = document.querySelectorAll('.item-facture-row');
-
-            if(!clientInput) return showToast("Veuillez sélectionner un destinataire.", "error");
-            if(rows.length === 0) return showToast("Le bon de livraison est vide.", "error");
-
-            for (let row of rows) {
-                const max = parseFloat(row.getAttribute('data-max'));
-                const val = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
-                if(val <= 0 || val > max) return showToast("Un poids dépasse la limite en stock.", "error");
-            }
-
-            window.print();
-            document.getElementById('modal-confirmation').classList.remove('hidden');
-        }
-
-        async function appliquerModificationsStock() {
-            const rows = document.querySelectorAll('.item-facture-row');
-            const numBL = document.getElementById('facture-id').innerText;
-            const btnModal = document.getElementById('btn-modal-confirm');
-            btnModal.disabled = true; btnModal.innerText = "⏳ Enregistrement...";
-
-            try {
-                for (let row of rows) {
-                    const id = row.getAttribute('data-id');
-                    const maxDispo = parseFloat(row.getAttribute('data-max'));
-                    const aLivrer = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
-                    const nouveauPoids = maxDispo - aLivrer;
-                    let nouveauStatut = "🟢 OK";
-
-                    if(nouveauPoids <= 0) nouveauStatut = `🔴 Vendu (${numBL})`;
-                    else {
-                        const { data } = await supabaseClient.from('stocks').select('dlc').eq('id', id).single();
-                        if(data) nouveauStatut = calculerStatut(data.dlc);
-                    }
-
-                    const { error } = await supabaseClient.from('stocks').update({ poids: nouveauPoids, status: nouveauStatut }).eq('id', id);
-                    if (error) throw error;
-                }
-                showToast("Stock déduit. BL comptabilisé !");
-                document.getElementById('facture-body').innerHTML = "";
-                document.getElementById('facture-client').value = "";
-                document.getElementById('modal-confirmation').classList.add('hidden');
-                
-                const d = new Date();
-                document.getElementById('facture-id').innerText = `BL-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${Math.floor(1000 + Math.random() * 9000)}`;
-                switchTab('stocks');
-            } catch (error) { alert("Erreur BD : " + error.message); } 
-            finally { btnModal.disabled = false; btnModal.innerText = "Oui, déstocker"; }
-        }
-
-        function annulerEtRetournerModification() {
-            document.getElementById('modal-confirmation').classList.add('hidden');
-            showToast("Modifications conservées.", "info");
-        }
-
-        function filtrerTableau() {
-            const query = document.getElementById('search-input').value.toLowerCase();
-            const resultats = donneesGlobales.filter(item => 
-                (item.produit && item.produit.toLowerCase().includes(query)) ||
-                (item.lot && item.lot.toLowerCase().includes(query)) ||
-                (item.arrivage && item.arrivage.toLowerCase().includes(query))
-            );
-            afficherTableau(resultats);
-        }
-
         function activerEdition(id) {
             const row = document.getElementById(`row-${id}`);
             const cellArrivage = row.querySelector('.cell-arrivage');
@@ -1472,53 +1653,255 @@ STEAK HACHE 15% | 5.000 | BIGARD | 450912 | 2026-08-12`;
             } catch (error) { showToast(error.message, "error"); }
         }
 
-        // --- GESTION DE LA SOUMISSION DU FORMULAIRE DE SAISIE MANUELLE ---
-        document.getElementById('stock-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
+        async function chargerClients() {
+            if (!supabaseClient) return;
+            try {
+                const { data, error } = await supabaseClient.from('clients').select('*').order('nom', { ascending: true });
+                if (error) throw error;
+                clientsGlobaux = data || [];
+                afficherTableauClients();
+                alimenterSelectClientsFacture();
+            } catch (error) { console.error("Erreur lecture clients:", error.message); }
+        }
 
-            if (!supabaseClient) {
-                showToast("Erreur: Supabase non initialisé. Veuillez configurer vos accès.", "error");
+        function afficherTableauClients() {
+            const tbody = document.getElementById('clients-body');
+            if(!tbody) return;
+            tbody.innerHTML = '';
+            if (clientsGlobaux.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="3" class="p-6 text-center text-stone-400 text-sm">Le carnet d'adresses est vide.</td></tr>`;
                 return;
             }
+            clientsGlobaux.forEach(client => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-stone-100 transition";
+                tr.innerHTML = `
+                    <td class="p-4 text-sm font-bold text-stone-800">${client.nom}</td>
+                    <td class="p-4 text-sm text-stone-600 whitespace-normal">${client.adresse || '-'}</td>
+                    <td class="p-4 text-center">
+                        <button onclick="supprimerClient('${client.id}')" class="text-stone-400 hover:text-red-500 font-bold p-1">🗑️ Supprimer</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
 
-            const btn = document.getElementById('submit-btn');
-            btn.disabled = true;
-            btn.innerText = "⏳ Ajout en cours...";
-
-            const arrivage = document.getElementById('session-arrivage').value.trim() || "SANS ARRIVAGE";
-            const produit = document.getElementById('produit').value.trim();
-            const poids = parseFloat(document.getElementById('poids').value) || 0;
-            const fournisseur = document.getElementById('fournisseur').value.trim();
-            const lot = document.getElementById('lot').value.trim().toUpperCase();
-            const dlc = document.getElementById('dlc').value;
-            const status = calculerStatut(dlc);
+        async function ajouterClient() {
+            const inputNom = document.getElementById('new-client-name');
+            const inputAdresse = document.getElementById('new-client-address');
+            const nom = inputNom.value.trim();
+            const adresse = inputAdresse.value.trim();
+            
+            if (!nom) return showToast("Le nom du client est requis.", "error");
 
             try {
-                const { error } = await supabaseClient.from('stocks').insert([{
-                    arrivage, produit, poids, fournisseur, lot, dlc, status
-                }]);
-
+                const { error } = await supabaseClient.from('clients').insert([{ nom: nom, adresse: adresse }]);
                 if (error) throw error;
+                showToast("Client ajouté !");
+                inputNom.value = ""; inputAdresse.value = "";
+                chargerClients();
+            } catch (error) { showToast(error.message, "error"); }
+        }
 
-                showToast(`✅ ${produit} ajouté avec succès !`);
-                
-                // On garde les infos communes, on ne reset que le produit, le poids et éventuellement le lot
-                document.getElementById('produit').value = "";
-                document.getElementById('poids').value = "";
-                document.getElementById('produit').focus();
+        async function supprimerClient(id) {
+            if (!confirm("Effacer ce client du carnet ?")) return;
+            try {
+                const { error } = await supabaseClient.from('clients').delete().eq('id', id);
+                if (error) throw error;
+                showToast("Client supprimé."); chargerClients();
+            } catch (error) { showToast(error.message, "error"); }
+        }
 
-                // Rafraîchir les stocks en arrière-plan
-                chargerStocks();
+        function alimenterSelectClientsFacture() {
+            const select = document.getElementById('facture-client');
+            if(!select) return;
+            select.innerHTML = '<option value="">-- Sélectionner un client --</option>';
+            clientsGlobaux.forEach(client => {
+                const opt = document.createElement('option');
+                opt.value = client.id;
+                opt.innerText = client.nom;
+                select.appendChild(opt);
+            });
+            mettreAJourAdresseFacture();
+        }
 
-            } catch (error) {
-                console.error("Erreur d'insertion:", error);
-                showToast("Erreur: " + error.message, "error");
-            } finally {
-                btn.disabled = false;
-                btn.innerText = "Ajouter la ligne manuellement";
+        function mettreAJourAdresseFacture() {
+            const select = document.getElementById('facture-client');
+            const addressDiv = document.getElementById('facture-client-address');
+            const printNameDiv = document.getElementById('facture-client-print-name');
+            if(!select || !addressDiv || !printNameDiv) return;
+            const idSelectionne = select.value;
+
+            if (!idSelectionne) {
+                addressDiv.innerText = ""; printNameDiv.innerText = ""; return;
             }
-        });
+            const client = clientsGlobaux.find(c => c.id === idSelectionne);
+            if (client) {
+                printNameDiv.innerText = client.nom;
+                addressDiv.innerText = client.adresse || "Aucune adresse enregistrée";
+            }
+        }
 
+        async function alimenterSelectSortie() {
+            if (!supabaseClient) return;
+            const select = document.getElementById('facture-select-stock');
+            if(!select) return;
+            select.innerHTML = '<option value="">-- Sélectionner un lot disponible --</option>';
+            try {
+                const { data, error } = await supabaseClient.from('stocks').select('*').gt('poids', 0).not('status', 'ilike', '%Vendu%').not('status', 'ilike', '%Transformé%').not('status', 'eq', '⏳ PRÉVU').order('produit', { ascending: true });
+                if (error) throw error;
+                const dispo = data || [];
+                dispo.forEach(item => {
+                    const opt = document.createElement('option'); opt.value = item.id;
+                    opt.innerText = `${item.produit} — Lot: ${item.lot} (${parseFloat(item.poids).toFixed(3)} kg dispo)`;
+                    select.appendChild(opt);
+                });
+            } catch (error) { console.error(error.message); }
+        }
+
+        function ajouterLigneDepuisStock() {
+            const select = document.getElementById('facture-select-stock');
+            const id = select.value; if(!id) return;
+            supabaseClient.from('stocks').select('*').eq('id', id).single().then(({data}) => {
+                if(data) ajouterLigneGrid(data.id, data.produit, data.lot, data.dlc, data.poids);
+                select.value = "";
+            });
+        }
+
+        function ajouterLigneGrid(id, produit, lot, dlc, poidsMax) {
+            const tbody = document.getElementById('facture-body');
+            if(document.getElementById(`item-facture-${id}`)) return;
+            const tr = document.createElement('tr');
+            tr.id = `item-facture-${id}`; tr.className = "item-facture-row hover:bg-stone-50 transition";
+            tr.setAttribute("data-id", id); tr.setAttribute("data-max", poidsMax);
+            tr.innerHTML = `
+                <td class="py-3 px-2 font-bold text-stone-800">${produit}</td>
+                <td class="py-3 px-2 font-mono text-xs text-stone-600">${lot}</td>
+                <td class="py-3 px-2 text-stone-600">${dlc ? dlc.split('-').reverse().join('/') : ''}</td>
+                <td class="py-3 px-2 text-right">
+                    <input type="number" step="0.001" max="${poidsMax}" value="${poidsMax}" oninput="recalculerLigneFacture('${id}')" class="input-poids-sortie w-24 text-right px-2 py-1.5 border rounded-lg bg-white text-emerald-900 font-bold text-sm outline-none border-stone-300 focus:border-emerald-500 transition shadow-sm">
+                    <span class="text-[10px] text-stone-400 block mt-0.5 max-label text-right">Max: ${parseFloat(poidsMax).toFixed(3)} kg</span>
+                </td>
+                <td class="py-3 px-2 text-right">
+                    <div class="flex items-center justify-end gap-1">
+                        <input type="number" step="0.01" value="12.50" oninput="recalculerLigneFacture('${id}')" class="input-prix-sortie w-20 text-right px-2 py-1.5 border rounded-lg bg-white text-stone-900 font-bold text-sm outline-none border-stone-300 focus:border-emerald-500 transition shadow-sm">
+                        <span class="text-stone-500 text-xs print:hidden">€</span>
+                    </div>
+                </td>
+                <td class="py-3 px-2 font-bold text-emerald-800 text-right whitespace-nowrap" id="total-ligne-${id}">0.00 €</td>
+                <td class="py-3 px-2 text-center no-print"><button onclick="document.getElementById('item-facture-${id}').remove(); recalculerTotalFacture();" class="text-stone-400 hover:text-red-500 text-lg transition font-bold">✕</button></td>
+            `;
+            tbody.appendChild(tr);
+            recalculerLigneFacture(id);
+        }
+
+        function recalculerLigneFacture(id) {
+            const row = document.getElementById(`item-facture-${id}`);
+            if (!row) return;
+            const poids = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
+            const prix = parseFloat(row.querySelector('.input-prix-sortie').value) || 0;
+            document.getElementById(`total-ligne-${id}`).innerText = `${(poids * prix).toFixed(2)} €`;
+            recalculerTotalFacture();
+        }
+
+        function recalculerTotalFacture() {
+            const rows = document.querySelectorAll('.item-facture-row');
+            let totalArgent = 0; let totalPoids = 0; let totalLignes = rows.length;
+            rows.forEach(row => {
+                const poids = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
+                const prix = parseFloat(row.querySelector('.input-prix-sortie').value) || 0;
+                totalPoids += poids; totalArgent += (poids * prix);
+            });
+            document.getElementById('facture-total-general').innerText = `${totalArgent.toFixed(2)} €`;
+            document.getElementById('facture-total-poids').innerText = `${totalLignes} colis — ${totalPoids.toFixed(3)} kg`;
+        }
+
+        function lancerImpressionBL() {
+            const clientInput = document.getElementById('facture-client').value;
+            const rows = document.querySelectorAll('.item-facture-row');
+            if(!clientInput) return showToast("Veuillez sélectionner un destinataire.", "error");
+            if(rows.length === 0) return showToast("Le bon de livraison est vide.", "error");
+
+            for (let row of rows) {
+                const max = parseFloat(row.getAttribute('data-max'));
+                const val = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
+                if(val <= 0 || val > max) return showToast("Un poids dépasse la limite en stock.", "error");
+            }
+            window.print();
+            document.getElementById('modal-confirmation').classList.remove('hidden');
+        }
+
+        async function appliquerModificationsStock() {
+            const rows = document.querySelectorAll('.item-facture-row');
+            const numBL = document.getElementById('facture-id').innerText;
+            const btnModal = document.getElementById('btn-modal-confirm');
+            btnModal.disabled = true; btnModal.innerText = "⏳ Enregistrement...";
+
+            try {
+                for (let row of rows) {
+                    const id = row.getAttribute('data-id');
+                    const maxDispo = parseFloat(row.getAttribute('data-max'));
+                    const aLivrer = parseFloat(row.querySelector('.input-poids-sortie').value) || 0;
+                    const nouveauPoids = maxDispo - aLivrer;
+                    let nouveauStatut = "🟢 OK";
+
+                    if(nouveauPoids <= 0) nouveauStatut = `🔴 Vendu (${numBL})`;
+                    else {
+                        const { data } = await supabaseClient.from('stocks').select('dlc').eq('id', id).single();
+                        if(data) nouveauStatut = calculerStatut(data.dlc);
+                    }
+                    const { error } = await supabaseClient.from('stocks').update({ poids: nouveauPoids, status: nouveauStatut }).eq('id', id);
+                    if (error) throw error;
+                }
+                showToast("Stock déduit. BL comptabilisé !");
+                document.getElementById('facture-body').innerHTML = "";
+                document.getElementById('facture-client').value = "";
+                document.getElementById('modal-confirmation').classList.add('hidden');
+                
+                const d = new Date();
+                document.getElementById('facture-id').innerText = `BL-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+                switchTab('stocks');
+            } catch (error) { alert("Erreur BD : " + error.message); } 
+            finally { btnModal.disabled = false; btnModal.innerText = "Oui, déstocker"; }
+        }
+
+        function annulerEtRetournerModification() {
+            document.getElementById('modal-confirmation').classList.add('hidden');
+            showToast("Modifications conservées.", "info");
+        }
+
+        const formStockDirect = document.getElementById('stock-form');
+        if(formStockDirect) {
+            formStockDirect.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!supabaseClient) return showToast("Erreur: Supabase non initialisé.", "error");
+
+                const btn = document.getElementById('submit-btn');
+                btn.disabled = true; btn.innerText = "⏳ Ajout en cours...";
+
+                const arrivage = document.getElementById('session-arrivage-direct') ? document.getElementById('session-arrivage-direct').value.trim() : "SANS ARRIVAGE";
+                const produit = document.getElementById('produit').value.trim();
+                const poids = parseFloat(document.getElementById('poids').value) || 0;
+                const fournisseur = document.getElementById('fournisseur').value.trim();
+                const lot = document.getElementById('lot').value.trim().toUpperCase();
+                const dlc = document.getElementById('dlc').value;
+                const status = calculerStatut(dlc);
+
+                try {
+                    const { error } = await supabaseClient.from('stocks').insert([{
+                        arrivage, produit, poids, fournisseur, lot, dlc, status
+                    }]);
+                    if (error) throw error;
+                    showToast(`✅ ${produit} ajouté avec succès !`);
+                    
+                    document.getElementById('produit').value = "";
+                    document.getElementById('poids').value = "";
+                    document.getElementById('produit').focus();
+                    chargerStocks();
+                } catch (error) { showToast("Erreur: " + error.message, "error"); } 
+                finally { btn.disabled = false; btn.innerText = "Ajouter la ligne directement"; }
+            });
+        }
     </script>
 </body>
 </html>
